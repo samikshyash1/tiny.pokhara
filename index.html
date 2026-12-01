@@ -20,10 +20,24 @@
     </header>
     <div class="panel status" role="status" id="status">Loading Pokhara…</div>
     <section class="panel explorer" aria-label="Map controls">
+      <article id="place-details" aria-labelledby="place-title" hidden>
+        <div class="place-heading">
+          <div>
+            <p id="place-category"></p>
+            <h2 id="place-title" tabindex="-1"></h2>
+          </div>
+          <button type="button" id="close-place" aria-label="Close place details">×</button>
+        </div>
+        <p id="place-description"></p>
+        <a id="place-source" target="_blank" rel="noopener noreferrer">Nepal Tourism Board</a>
+      </article>
       <nav aria-label="Places" id="places">
         <button type="button" data-place="lakeside" disabled>Lakeside</button>
         <button type="button" data-place="talBarahi" disabled>Tal Barahi</button>
         <button type="button" data-place="pagoda" disabled>Peace Pagoda</button>
+        <button type="button" data-place="bindhyabasini" disabled>Bindhyabasini</button>
+        <button type="button" data-place="pumdikot" disabled>Pumdikot</button>
+        <button type="button" data-place="matepani" disabled>Matepani Gumba</button>
         <button type="button" data-place="sarangkot" disabled>Sarangkot</button>
       </nav>
       <div class="actions">

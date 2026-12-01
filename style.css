@@ -26,6 +26,21 @@ h1 { font: 500 clamp(1.7rem, 5vw, 2.7rem)/1.05 Georgia, serif; margin: 0; }
 nav, .actions { display: flex; flex-wrap: wrap; gap: .35rem; }
 .actions { border-top: 1px solid #92b5a553; margin-top: .5rem; padding-top: .5rem; }
 
+#place-details {
+  width: min(25rem, calc(100vw - 3.5rem));
+  max-height: 40dvh;
+  overflow: auto;
+  padding: .45rem .5rem .9rem;
+  margin-bottom: .65rem;
+  border-bottom: 1px solid #92b5a553;
+}
+.place-heading { display: flex; justify-content: space-between; align-items: start; gap: .75rem; }
+#place-category { margin: 0 0 .3rem; color: #c2dcb8; font-size: .875rem; }
+#place-title { margin: 0; font: 500 1.55rem/1.15 Georgia, serif; }
+#place-description { margin: .65rem 0; line-height: 1.5; }
+#place-source { color: #c2dcb8; font-size: .875rem; }
+#close-place { min-width: 2.75rem; font-size: 1.25rem; }
+
 button {
   border: 1px solid transparent;
   background: #284039;
@@ -39,11 +54,22 @@ button {
 }
 
 button:hover:not(:disabled) { background: #385a4f; }
-button[aria-pressed="true"] { background: #c7e1b7; color: #132721; }
+button[aria-pressed="true"], button[aria-expanded="true"] { background: #c7e1b7; color: #132721; }
 button:focus-visible { outline: 2px solid #f0df8c; outline-offset: 2px; }
 button:disabled { opacity: .55; cursor: default; }
 .landmark { padding-inline: .6rem; min-height: 2rem; border-color: #a9c5a7; box-shadow: 0 2px 8px #13272155; }
 
 @media (max-width: 700px) {
   .status { top: 5.6rem; left: 1rem; right: 3.5rem; transform: none; }
+}
+
+.explorer { width: min(32rem, calc(100% - 2rem)); }
+.landmark-pin {
+  width: 1.05rem;
+  min-height: 1.05rem;
+  padding: 0;
+  border: 2px solid #f0f3e9;
+  border-radius: 50%;
+  background: #284039;
+  font-size: 0;
 }

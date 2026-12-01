@@ -21,7 +21,10 @@ Drag to pan, scroll or pinch to zoom, and use the compass or right-drag to rotat
 - [Mapterhorn](https://mapterhorn.com/) provides terrain elevation tiles.
 - HTML, CSS, and JavaScript run directly on static hosting.
 
-Landmarks are map markers in this version. Custom landmark meshes and live data can be added separately.
+- [Three.js](https://threejs.org/) renders procedural models of Tal Barahi, Bindhyabasini, the World Peace Pagoda, Pumdikot, and Matepani Gumba. The models approximate the landmarks’ architecture and follow the map’s terrain elevation.
+- Lakeside and the surrounding city use mapped building footprints, with height-based wall colors and a rooftop layer at street-level zoom.
+
+Select a landmark marker or a place button to see its description and fly to it. The place cards link to the Nepal Tourism Board or Pokhara’s municipal tourism guide.
 
 ## Deploy to Vercel
 
