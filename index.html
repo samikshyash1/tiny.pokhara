@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore Phewa Lake and the hills of Pokhara in an interactive 3D map.">
+  <meta name="theme-color" content="#132721">
+  <title>Tiny Pokhara</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <main>
+    <div id="map" aria-label="Interactive map of Pokhara"></div>
+    <header class="panel title">
+      <p>Gandaki, Nepal</p>
+      <h1>Tiny Pokhara</h1>
+    </header>
+    <div class="panel status" role="status" id="status">Loading Pokhara…</div>
+    <section class="panel explorer" aria-label="Map controls">
+      <nav aria-label="Places" id="places">
+        <button type="button" data-place="lakeside" disabled>Lakeside</button>
+        <button type="button" data-place="talBarahi" disabled>Tal Barahi</button>
+        <button type="button" data-place="pagoda" disabled>Peace Pagoda</button>
+        <button type="button" data-place="sarangkot" disabled>Sarangkot</button>
+      </nav>
+      <div class="actions">
+        <button type="button" id="terrain" aria-pressed="true" disabled>3D terrain</button>
+        <button type="button" id="share" disabled>Copy view</button>
+        <button type="button" id="reset" disabled>Reset</button>
+      </div>
+    </section>
+    <noscript><p class="panel status">Enable JavaScript to explore the map.</p></noscript>
+  </main>
+</body>
+</html>
