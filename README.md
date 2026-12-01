@@ -1,31 +1,27 @@
-# Tiny Pokhara
+# Tiny Pokhara · सानो पोखरा
 
-Explore Phewa Lake and the surrounding Pokhara hills in a browser. The first version has a pitched terrain map, building extrusions, landmark camera presets, and shareable camera URLs.
+Phase 1 is the geographic foundation for an explorable miniature of Pokhara. React Three Fiber renders the terrain, buildings, streets and water as scene geometry. The camera opens over Phewa Lake and can orbit, pan, tilt and zoom.
 
-## Run locally
+## Run
 
-From this directory, run:
+Use Node.js 22.12 or newer.
 
 ```sh
-python3 -m http.server 3000 --bind 127.0.0.1
+npm install
+npm run dev
+npm test
+npm run build
 ```
 
-Open http://localhost:3000. The browser needs WebGL and internet access for the renderer, map tiles, and elevation data. No package installation or API key is needed.
+The browser needs WebGL 2 and access to the geographic tile hosts. The Vercel configuration builds the Vite project and serves `dist`.
 
-Drag to pan, scroll or pinch to zoom, and use the compass or right-drag to rotate and tilt. Select a place to fly to it. Use **Copy view** to share the current camera angle.
+## Geography and architecture
 
-## Stack and data
+- [OpenStreetMap](https://www.openstreetmap.org/copyright) supplies the building footprints, roads, lake outlines and waterways through [OpenFreeMap's OpenMapTiles vector service](https://github.com/hyperknot/openfreemap/blob/main/README.md). The decoder clips tile buffers, projects the geometries, and streams bounded chunks, starting near Phewa Lake.
+- [Mapterhorn](https://mapterhorn.com/data-access/) supplies Terrarium elevation tiles. The terrain uses a spaced grid with elevations decoded from real samples. Roads, water and foundations share the terrain sampler.
+- [Geofabrik's Nepal extract](https://download.geofabrik.de/asia/nepal.html) is an option for a future reproducible, self-hosted dataset with access to raw OSM tags. [Overture Buildings](https://docs.overturemaps.org/guides/buildings/) can supplement coverage after deduplicating overlaps and preserving source attribution.
+- [src/geo/config.js](src/geo/config.js) defines the WGS84 anchor and coverage. [src/geo](src/geo) handles source ingestion and projection to local UTM metres. [src/world](src/world) converts features into Three.js geometry and manages the camera and rendering. Building geometry is batched by material per tile and mounted near the camera target.
 
-- [MapLibre GL JS](https://maplibre.org/maplibre-gl-js/docs/) renders the map and puts the camera in the URL.
-- [OpenFreeMap](https://openfreemap.org/) provides the vector basemap built from OpenStreetMap data. Buildings use vector tile heights with a fallback for missing height values.
-- [Mapterhorn](https://mapterhorn.com/) provides terrain elevation tiles.
-- HTML, CSS, and JavaScript run directly on static hosting.
+Source height attributes take precedence over estimates. Road widths, bridge decks, building colors and the water surface above the DEM are visual approximations. The terrain grid cannot resolve cave interiors or the narrowest parts of Seti Gorge. The displayed geographic extent is a prototype boundary, not the Pokhara municipal boundary.
 
-- [Three.js](https://threejs.org/) renders procedural models of Tal Barahi, Bindhyabasini, the World Peace Pagoda, Pumdikot, and Matepani Gumba. The models approximate the landmarks’ architecture and follow the map’s terrain elevation.
-- Lakeside and the surrounding city use mapped building footprints, with height-based wall colors and a rooftop layer at street-level zoom.
-
-Select a landmark marker or a place button to see its description and fly to it. The place cards link to the Nepal Tourism Board or Pokhara’s municipal tourism guide.
-
-## Deploy to Vercel
-
-Import this repository as a new Vercel project. The included `vercel.json` selects the Other framework preset and serves the project root directly. Once the GitHub repository is connected to Vercel, pushes to the production branch trigger deployments.
+Future phases cover landmark assets, place interactions and search, then character and vehicle traversal modes and live weather. Earlier monument prototypes are retained in Git history and can be adapted to the standalone scene.
