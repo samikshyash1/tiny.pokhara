@@ -1,8 +1,10 @@
+import { openingFocus } from './config.js';
+
 const tourism = 'https://tourism.pokharamun.gov.np/packages/cluster';
 const lakes = 'https://ntb.gov.np/phewa-%26-cluster-of-9-lakes';
 
 export const landmarks = [
-  ['lakeside', 'Lakeside', 'Waterfront', [83.9588, 28.2117], 'Baidam runs along the eastern shore of Phewa Lake.', lakes],
+  ['lakeside', 'Lakeside Road', 'Waterfront', openingFocus, 'Baidam runs along the eastern shore of Phewa Lake.', lakes],
   ['phewa', 'Phewa Lake', 'Lake', [83.9387, 28.213], 'Pokhara’s best-known lake, with the island shrine of Tal Barahi near Lakeside.', lakes],
   ['talBarahi', 'Tal Barahi Temple', 'Temple', [83.9536, 28.2075], 'A two-storey shrine dedicated to Ajima, reached by boat from Lakeside.', 'https://ntb.gov.np/en/taal-barahi--kaski', 11],
   ['pagoda', 'World Peace Pagoda', 'Buddhist stupa', [83.94487, 28.20115], 'The white stupa above the lake has four Buddha images facing the cardinal directions.', 'https://ntb.gov.np/world-peace-pagoda', 21],

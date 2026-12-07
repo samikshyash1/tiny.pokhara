@@ -14,7 +14,8 @@ export function containsPoint(rings, x, z) {
   return inside(rings[0]) && !rings.slice(1).some(inside);
 }
 
-export function createSpatialIndex(chunks) {
+export function createSpatialIndex(chunks = []) {
+  const indexed = new Set();
   const cells = new Map();
   function insert(type, feature, points, padding = 0) {
     let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
@@ -30,15 +31,19 @@ export function createSpatialIndex(chunks) {
       }
     }
   }
-  for (const chunk of chunks) {
+  function addChunk(chunk) {
+    if (indexed.has(chunk)) return;
+    indexed.add(chunk);
     for (const road of chunk.roads) {
       if (road.kind !== 'path' && road.kind !== 'track') insert('roads', road, road.points, 70);
     }
     for (const building of chunk.buildings) insert('buildings', building, building.rings[0]);
     for (const water of chunk.water) insert('water', water, water.rings[0]);
   }
+  for (const chunk of chunks) addChunk(chunk);
   const at = (x, z) => cells.get(`${cell(x)}:${cell(z)}`);
   return {
+    addChunk,
     buildingAt: (x, z) => at(x, z)?.buildings.find(({ rings }) => containsPoint(rings, x, z)),
     waterAt: (x, z) => at(x, z)?.water.find(({ rings }) => containsPoint(rings, x, z)),
     nearestRoad(x, z, radius = 70) {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const materials = new Map();
 const colors = {
@@ -47,6 +48,13 @@ function talBarahi(group) {
   box(group, 'dark', 0, 1.85, 3.23, 1.5, 2.7, 0.12);
   for (const x of [-3.35, -1.6, 1.6, 3.35]) {
     box(group, 'wood', x, 2.1, 3.55, 0.26, 3.2, 0.28);
+  }
+  for (const side of [-1, 1]) {
+    box(group, 'wood', side * 1.85, 2.3, 3.24, 0.95, 1.15, 0.14);
+    box(group, 'gold', side * 1.85, 1.7, 3.3, 1.12, 0.12, 0.25);
+  }
+  for (let step = 0; step < 3; step++) {
+    box(group, 'stone', 0, 0.14 + step * 0.13, 5.7 - step * 0.26, 2.75, 0.28, 0.6);
   }
   roof(group, 3.7, 8.6, 2.1);
   box(group, 'brick', 0, 5.55, 0, 3.7, 1.6, 3.7);
@@ -148,5 +156,22 @@ export function createLandmark(id) {
   if (!Object.hasOwn(builders, id)) return null;
   const object = new THREE.Group();
   builders[id](object);
-  return object;
+  object.updateMatrixWorld(true);
+  const batches = new Map();
+  object.traverse(child => {
+    if (!child.isMesh) return;
+    const geometry = child.geometry.toNonIndexed();
+    geometry.applyMatrix4(child.matrixWorld);
+    child.geometry.dispose();
+    const group = batches.get(child.material) ?? [];
+    group.push(geometry);
+    batches.set(child.material, group);
+  });
+
+  const landmark = new THREE.Group();
+  for (const [material, group] of batches) {
+    landmark.add(new THREE.Mesh(mergeGeometries(group), material));
+    for (const geometry of group) geometry.dispose();
+  }
+  return landmark;
 }

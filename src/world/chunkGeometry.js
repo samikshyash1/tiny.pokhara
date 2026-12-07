@@ -1,7 +1,6 @@
 import {
-  BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Path, Shape, ShapeGeometry,
+  BufferGeometry, Color, Float32BufferAttribute, Path, Shape, ShapeGeometry, ShapeUtils, Vector2,
 } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 function shapeFor(rings) {
   const trace = (path, ring) => {
@@ -25,25 +24,68 @@ function positionsGeometry(positions) {
   return geometry;
 }
 
-export function buildingGeometry(buildings, terrain, paletteSize) {
-  const groups = Array.from({ length: paletteSize }, () => []);
+const wallColors = ['#d9b68f', '#eee0c4', '#c68f75', '#b0b4a6', '#d8c39b'].map(value => new Color(value));
+const roofColors = ['#746b61', '#a16c55', '#737e7e', '#9d8d73'].map(value => new Color(value));
+
+export function buildingGeometry(buildings, terrain) {
+  const positions = [];
+  const colors = [];
+  const uv = [];
+
+  function vertex([x, z], y, color, u = 0.02, v = 0.02) {
+    positions.push(x, y, z);
+    colors.push(color.r, color.g, color.b);
+    uv.push(u, v);
+  }
+
   for (const { rings, height, minHeight } of buildings) {
     const [x, z] = rings[0][0];
-    // A level foundation is sunk slightly into the terrain to avoid floating downhill edges.
-    const grade = Math.min(...rings[0].map(([px, pz]) => terrain.heightAt(px, pz)));
-    const geometry = new ExtrudeGeometry(shapeFor(rings), { depth: height - minHeight + 0.6, bevelEnabled: false });
-    geometry.rotateX(-Math.PI / 2);
-    geometry.translate(0, grade + minHeight - 0.6, 0);
-    geometry.clearGroups();
-    const index = Math.abs(Math.imul(Math.round(x), 73856093) ^ Math.imul(Math.round(z), 19349663)) % paletteSize;
-    groups[index].push(geometry);
+    const hash = (Math.imul(Math.round(x), 73856093) ^ Math.imul(Math.round(z), 19349663)) >>> 0;
+    const wall = wallColors[hash % wallColors.length];
+    const roof = roofColors[hash % roofColors.length];
+    let grade = Infinity;
+    for (const [px, pz] of rings[0]) grade = Math.min(grade, terrain.heightAt(px, pz));
+    const bottom = grade + minHeight - 0.6;
+    const top = grade + height;
+    const levels = height - minHeight >= 2.6 ? Math.max(1, Math.round((height - minHeight) / 3.2)) : 0;
+    const contours = rings.map((ring, index) => {
+      const points = ring.map(([px, pz]) => new Vector2(px, pz));
+      if (ShapeUtils.isClockWise(points) !== (index === 0)) points.reverse();
+      return points;
+    });
+    const faces = ShapeUtils.triangulateShape(contours[0], contours.slice(1));
+    const points = contours.flat().map(({ x: px, y: pz }) => [px, pz]);
+    for (const [a, b, c] of faces) {
+      vertex(points[a], top, roof);
+      vertex(points[c], top, roof);
+      vertex(points[b], top, roof);
+    }
+    let start = 0;
+    for (const contour of contours) {
+      for (let i = 0; i < contour.length; i++) {
+        const a = points[start + i];
+        const b = points[start + (i + 1) % contour.length];
+        const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (length < 0.01) continue;
+        const bays = levels && length >= 2.2 ? Math.max(1, Math.round(length / 3.1)) : 0;
+        const u = bays || 0.02;
+        const v = bays ? levels : 0.02;
+        vertex(a, bottom, wall, 0.02, 0.02);
+        vertex(b, bottom, wall, u, 0.02);
+        vertex(a, top, wall, 0.02, v);
+        vertex(a, top, wall, 0.02, v);
+        vertex(b, bottom, wall, u, 0.02);
+        vertex(b, top, wall, u, v);
+      }
+      start += contour.length;
+    }
   }
-  return groups.map(group => {
-    if (!group.length) return null;
-    const combined = mergeGeometries(group);
-    for (const geometry of group) geometry.dispose();
-    return combined;
-  });
+  const geometry = positionsGeometry(positions);
+  if (geometry) {
+    geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+    geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  }
+  return geometry;
 }
 
 const roadWidths = {
@@ -103,7 +145,7 @@ export function waterGeometry(polygons, terrain) {
           return Math.hypot(x - nx, z - nz);
         });
         const longest = Math.max(...lengths);
-        if (longest > 55) {
+        if (longest > 120) {
           const side = lengths.indexOf(longest);
           const [a, b, c] = [0, 1, 2].map(offset => triangle[(side + offset) % 3]);
           const midpoint = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];

@@ -2,7 +2,6 @@ import { Canvas } from '@react-three/fiber';
 import { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createTerrain } from './geo/terrain.js';
-import { streamChunks } from './geo/vector.js';
 import { parseView } from './geo/view.js';
 import { cameraStart, World } from './world/World.jsx';
 import { Explorer } from './ui/Explorer.jsx';
@@ -41,7 +40,7 @@ function App() {
   const [mode, setMode] = useState('Explore');
   const [weather, setWeather] = useState(null);
   const [lightOverride, setLightOverride] = useState(null);
-  const [layers, setLayers] = useState({ buildings: true, roads: true, water: true, landmarks: true, activity: true });
+  const [layers, setLayers] = useState({ buildings: true, roads: true, water: true, landmarks: true, activity: false });
   const input = useRef(new Set());
   const world = useRef({ terrain: null, loaded: new Set() });
   const places = useMemo(() => chunks.flatMap(chunk => chunk.places), [chunks]);
@@ -86,27 +85,46 @@ function App() {
     if (!webglAvailable) return;
     const controller = new AbortController();
     const { signal } = controller;
-    async function openWorld() {
-      try {
-        if (!world.current.terrain) {
-          const surface = await createTerrain(signal);
-          signal.throwIfAborted();
-          world.current.terrain = surface;
-          setTerrain(surface);
-        }
-        await streamChunks(signal, chunk => {
-          world.current.loaded.add(chunk.id);
-          setChunks(previous => [...previous, chunk]);
-        }, setProgress, world.current.loaded, parseView(window.location.hash)?.coordinates);
-      } catch {
-        if (!signal.aborted) {
-          controller.abort();
-          setError('Pokhara’s geographic data could not load. Check your connection and try again.');
-        }
+    const worker = new Worker(new URL('./geo/vector.worker.js', import.meta.url), { type: 'module' });
+    let pending = [];
+    let nextProgress;
+    let frame = 0;
+
+    function flush() {
+      frame = 0;
+      if (pending.length) {
+        const batch = pending;
+        pending = [];
+        for (const chunk of batch) world.current.loaded.add(chunk.id);
+        setChunks(previous => [...previous, ...batch]);
       }
+      if (nextProgress) setProgress(nextProgress);
     }
-    openWorld();
-    return () => controller.abort();
+
+    const fail = () => setError('Pokhara’s geographic data could not load. Check your connection and try again.');
+    worker.onmessage = ({ data }) => {
+      if (data.chunk) pending.push(data.chunk);
+      if (data.progress) nextProgress = data.progress;
+      if (data.error) fail();
+      if (data.done || data.error) worker.terminate();
+      if (!frame) frame = requestAnimationFrame(flush);
+    };
+    worker.onerror = fail;
+    worker.postMessage({ loaded: [...world.current.loaded], focus: parseView(window.location.hash)?.coordinates });
+
+    if (!world.current.terrain) {
+      createTerrain(signal).then(surface => {
+        if (signal.aborted) return;
+        world.current.terrain = surface;
+        setTerrain(surface);
+      }).catch(() => { if (!signal.aborted) fail(); });
+    }
+
+    return () => {
+      controller.abort();
+      worker.terminate();
+      cancelAnimationFrame(frame);
+    };
   }, [attempt]);
 
   function retry() {
@@ -127,7 +145,7 @@ function App() {
       {terrain && (
         <RenderBoundary>
           <div className="absolute inset-0" role="region" aria-label="Interactive 3D miniature of Pokhara">
-            <Canvas frameloop={mode === 'Explore' && !layers.activity ? 'demand' : 'always'} dpr={[1, 1.5]} camera={{ position: cameraStart, fov: 43, near: .65, far: 60000 }}
+            <Canvas frameloop={mode === 'Explore' && !layers.activity ? 'demand' : 'always'} dpr={[1, 1.25]} camera={{ position: cameraStart, fov: 43, near: .65, far: 60000 }}
               fallback={<p className="notice">The browser could not open a WebGL canvas.</p>}>
               <World terrain={terrain} chunks={chunks} reset={reset} selected={selected}
                 onSelect={choosePlace} mode={mode} layers={layers} input={input} night={night} weather={weather} />

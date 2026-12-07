@@ -1,7 +1,7 @@
 import { OrbitControls } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { DoubleSide, Vector3 } from 'three';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, Vector3 } from 'three';
 import { openingFocus } from '../geo/config.js';
 import { orbitOffset, parseView } from '../geo/view.js';
 import { project, unproject } from '../geo/projection.js';
@@ -13,8 +13,31 @@ import { Atmosphere } from './Atmosphere.jsx';
 import { terrainGeometry } from './terrainGeometry.js';
 
 const focus = project(openingFocus);
-export const cameraStart = [focus[0] + 3400, 3170, focus[1] + 4950];
-const buildingColors = ['#dcbb99', '#eee1c2', '#c89b82', '#afb9ad', '#d9ceb0'];
+const openingOffset = [105, 118, 160];
+export const cameraStart = [focus[0] + openingOffset[0], openingOffset[1], focus[1] + openingOffset[2]];
+
+function createFacadeTexture() {
+  const size = 32;
+  const pixels = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let shade = 255;
+      if (x >= 7 && x <= 24 && y >= 8 && y <= 24) shade = 157;
+      if (x >= 9 && x <= 22 && y >= 10 && y <= 22) {
+        shade = x === 15 || x === 16 || y === 16 ? 143 : y > 16 ? 107 : 75;
+      }
+      if (x >= 6 && x <= 25 && y === 7) shade = 226;
+      pixels.set([shade, shade, shade, 255], (y * size + x) * 4);
+    }
+  }
+  const texture = new DataTexture(pixels, size, size);
+  texture.wrapS = texture.wrapT = RepeatWrapping;
+  texture.magFilter = LinearFilter;
+  texture.minFilter = LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
+}
 
 function Terrain({ terrain }) {
   const geometry = useMemo(() => terrainGeometry(terrain), [terrain]);
@@ -40,24 +63,26 @@ const SurfaceChunk = memo(function SurfaceChunk({ chunk, terrain, layers }) {
 
   return (
     <>
-      {layers.roads && roads && <mesh geometry={roads}><meshStandardMaterial color="#d3c7ae" side={DoubleSide} /></mesh>}
-      {layers.water && water && <mesh geometry={water}><meshStandardMaterial color="#477d8a" roughness={0.28} /></mesh>}
+      {layers.roads && roads && <mesh geometry={roads}><meshStandardMaterial color="#b1aa9a" roughness={0.97} side={DoubleSide} /></mesh>}
+      {layers.water && water && <mesh geometry={water}><meshStandardMaterial color="#387e8c" roughness={0.42} /></mesh>}
       {layers.water && streams && <mesh geometry={streams}><meshStandardMaterial color="#608d97" side={DoubleSide} /></mesh>}
     </>
   );
 });
 
-const Buildings = memo(function Buildings({ chunk, terrain, select }) {
-  const geometries = useMemo(() => buildingGeometry(chunk.buildings.filter(({ rings }) => !modeledSites.some(({ position: [x, z], radius }) =>
-    rings[0].every(([px, pz]) => Math.hypot(px - x, pz - z) < radius))), terrain, buildingColors.length), [chunk, terrain]);
-  useEffect(() => () => {
-    for (const geometry of geometries) geometry?.dispose();
-  }, [geometries]);
-  return geometries.map((geometry, index) => geometry && (
-    <mesh key={buildingColors[index]} geometry={geometry} onClick={select}>
-      <meshStandardMaterial color={buildingColors[index]} roughness={0.88} />
+const Buildings = memo(function Buildings({ chunk, terrain, facade, detailed }) {
+  const geometry = useMemo(() => buildingGeometry(chunk.buildings.filter(({ rings }) => {
+    const [px, pz] = rings[0][0];
+    return !modeledSites.some(({ position: [x, z], radius }) =>
+      Math.hypot(px - x, pz - z) < radius
+      && rings[0].every(([rx, rz]) => Math.hypot(rx - x, rz - z) < radius));
+  }), terrain), [chunk, terrain]);
+  useEffect(() => () => geometry?.dispose(), [geometry]);
+  return geometry && (
+    <mesh geometry={geometry}>
+      <meshStandardMaterial map={detailed ? facade : null} vertexColors roughness={0.88} />
     </mesh>
-  ));
+  );
 });
 
 function Camera({ terrain, reset, selected, onFocus }) {
@@ -79,7 +104,7 @@ function Camera({ terrain, reset, selected, onFocus }) {
         const [dx, dy, dz] = orbitOffset(view, get().size.height, orbit.object.fov);
         orbit.object.position.set(x + dx, y + dy, z + dz);
       } else {
-        orbit.object.position.set(...cameraStart);
+        orbit.object.position.set(x + openingOffset[0], y + openingOffset[1], z + openingOffset[2]);
       }
       orbit.target.set(x, y, z);
       orbit.update();
@@ -130,8 +155,19 @@ function Camera({ terrain, reset, selected, onFocus }) {
 }
 
 export function World({ terrain, chunks, reset, selected, onSelect, mode, layers, input, night, weather }) {
-  const [detailFocus, setDetailFocus] = useState(focus);
-  const spatial = useMemo(() => createSpatialIndex(chunks), [chunks]);
+  const [detailFocus, setDetailFocus] = useState(() => {
+    const view = parseView(window.location.hash);
+    return view ? project(view.coordinates) : focus;
+  });
+  const facade = useMemo(createFacadeTexture, []);
+  useEffect(() => () => facade.dispose(), [facade]);
+  const [spatial] = useState(createSpatialIndex);
+  const indexedChunks = useRef(0);
+  useLayoutEffect(() => {
+    for (; indexedChunks.current < chunks.length; indexedChunks.current++) {
+      spatial.addChunk(chunks[indexedChunks.current]);
+    }
+  }, [chunks, spatial]);
   const sky = night ? '#1b2c43' : weather?.cloud_cover > 75 ? '#b8c8cc' : '#d1ded4';
 
   function selectBuilding(event) {
@@ -152,17 +188,22 @@ export function World({ terrain, chunks, reset, selected, onSelect, mode, layers
     <>
       <color attach="background" args={[sky]} />
       <fog attach="fog" args={[sky, 11500, 27000]} />
-      <hemisphereLight args={['#edf6ff', '#9b8263', night ? .72 : 2.1]} />
+      <hemisphereLight args={['#edf6ff', '#9b8263', night ? .72 : 1.5]} />
       <directionalLight position={[-3800, 7000, -3200]} color={night ? '#9abce9' : '#fff0d5'}
-        intensity={night ? .6 : 2.15} />
+        intensity={night ? .6 : 1.8} />
       {mode === 'Explore'
         ? <Camera terrain={terrain} reset={reset} selected={selected} onFocus={setDetailFocus} />
         : <Traversal key={mode} mode={mode} terrain={terrain} spatial={spatial} input={input} onFocus={setDetailFocus} />}
       <Terrain terrain={terrain} />
       <Atmosphere terrain={terrain} night={night} weather={weather} active={layers.activity} />
       {chunks.map(chunk => <SurfaceChunk key={chunk.id} chunk={chunk} terrain={terrain} layers={layers} />)}
-      {layers.buildings && chunks.filter(({ center: [x, z] }) => Math.hypot(x - detailFocus[0], z - detailFocus[1]) < 5400)
-        .map(chunk => <Buildings key={chunk.id} chunk={chunk} terrain={terrain} select={selectBuilding} />)}
+      {layers.buildings && <group onClick={mode === 'Explore' ? selectBuilding : undefined}>
+        {chunks.map(chunk => {
+          const distance = Math.hypot(chunk.center[0] - detailFocus[0], chunk.center[1] - detailFocus[1]);
+          return distance < 5400 && <Buildings key={chunk.id} chunk={chunk} terrain={terrain}
+            facade={facade} detailed={distance < 2300} />;
+        })}
+      </group>}
       {layers.landmarks && <Landmarks terrain={terrain} select={onSelect} focus={detailFocus} showPins={mode === 'Explore'} />}
     </>
   );

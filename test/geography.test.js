@@ -103,3 +103,24 @@ test('the saved view has usable elevation when the primary tile provider fails',
   assert.equal(terrain.heightAt(...project(view.coordinates)), 100);
   assert.deepEqual(hosts, new Set(['tiles.mapterhorn.com', 'elevation-tiles-prod.s3.amazonaws.com']));
 });
+
+test('building batches have upward roofs, window coordinates, and open courtyards', async () => {
+  const { buildingGeometry } = await import('../src/world/chunkGeometry.js');
+  const { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } = await import('three');
+  const rings = [
+    [[0, 0], [10, 0], [10, 10], [0, 10]],
+    [[3, 3], [7, 3], [7, 7], [3, 7]],
+  ];
+  const geometry = buildingGeometry([{ rings, height: 9, minHeight: 0 }], { heightAt: () => 0 });
+  const material = new MeshBasicMaterial({ side: DoubleSide });
+  const building = new Mesh(geometry, material);
+  const ray = new Raycaster(new Vector3(5, 20, 5), new Vector3(0, -1, 0));
+  assert.equal(ray.intersectObject(building).length, 0);
+  ray.ray.origin.set(1, 20, 1);
+  const [roof] = ray.intersectObject(building);
+  assert.equal(roof.point.y, 9);
+  assert.equal(roof.face.normal.y, 1);
+  assert.ok(geometry.attributes.uv.array.some(value => value >= 3));
+  geometry.dispose();
+  material.dispose();
+});

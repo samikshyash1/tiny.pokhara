@@ -109,22 +109,28 @@ export async function streamChunks(signal, onChunk, onProgress, loaded = new Set
   const [x, y] = tilePoint(focus, vectorZoom);
   const distance = tile => Math.hypot(tile.x + 0.5 - x, tile.y + 0.5 - y);
   tiles.sort((a, b) => distance(a) - distance(b));
-  const primary = await tileTemplate(signal);
+  const pending = tiles.filter(tile => !loaded.has(tile.id));
+  if (!pending.length) {
+    onProgress({ complete: tiles.length, total: tiles.length, failures: 0, skipped: 0 });
+    return;
+  }
+  let templateRequest;
   let complete = loaded.size;
   let failures = 0;
   let skipped = 0;
-  await loadTiles(tiles.filter(tile => !loaded.has(tile.id)), 4, async tile => {
+  await loadTiles(pending, 4, async tile => {
     let chunk;
     let lastError;
-    for (const template of [primary, vectorTiles, primary]) {
+    for (let attempt = 0; attempt < 3; attempt++) {
       if (signal.aborted) return;
       try {
+        const template = attempt === 0 ? vectorTiles : await (templateRequest ??= tileTemplate(signal));
         chunk = await readChunk(tile, signal, template);
         break;
       } catch (error) {
         if (signal.aborted) return;
         lastError = error;
-        await new Promise(resolve => setTimeout(resolve, 260));
+        if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 260));
       }
     }
     if (signal.aborted) return;
