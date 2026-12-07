@@ -3,6 +3,8 @@ import test from 'node:test';
 import { bounds, openingFocus, vectorZoom } from '../src/geo/config.js';
 import { buildingHeight, clipSegment } from '../src/geo/features.js';
 import { createHeightSampler, terrarium } from '../src/geo/heightField.js';
+import { createTerrain } from '../src/geo/terrain.js';
+import { project } from '../src/geo/projection.js';
 import { orbitOffset, parseView } from '../src/geo/view.js';
 import { loadTiles, tileCorners, tilePoint, tilesInBounds, tileUrl } from '../src/geo/tiles.js';
 
@@ -77,4 +79,27 @@ test('unsupported view links fall back to the opening camera', () => {
   assert.deepEqual(parseView('#view=14/28.2/83.95'), {
     coordinates: [83.95, 28.2], zoom: 14, bearing: 0, pitch: 0,
   });
+});
+
+test('the saved view has usable elevation when the primary tile provider fails', async t => {
+  const hosts = new Set();
+  t.mock.method(globalThis, 'fetch', async url => {
+    const { hostname } = new URL(url);
+    hosts.add(hostname);
+    return new Response(new Uint8Array([1]), { status: hostname === 'tiles.mapterhorn.com' ? 503 : 200 });
+  });
+  const image = { width: 1, height: 1, data: new Uint8ClampedArray([131, 132, 0, 255]) };
+  globalThis.createImageBitmap = async () => ({ width: 1, height: 1, close() {} });
+  globalThis.document = { createElement: () => ({ getContext: () => ({
+    drawImage() {}, getImageData: () => image,
+  }) }) };
+  t.after(() => {
+    delete globalThis.createImageBitmap;
+    delete globalThis.document;
+  });
+
+  const terrain = await createTerrain(new AbortController().signal);
+  const view = parseView('#view=11.28/28.2865/83.921/-32/59');
+  assert.equal(terrain.heightAt(...project(view.coordinates)), 100);
+  assert.deepEqual(hosts, new Set(['tiles.mapterhorn.com', 'elevation-tiles-prod.s3.amazonaws.com']));
 });

@@ -3,8 +3,10 @@ import { createHeightSampler, terrarium } from './heightField.js';
 import { projectedBounds, unproject } from './projection.js';
 import { fetchTile, loadTiles, tilePoint, tilesInBounds, tileUrl } from './tiles.js';
 
-async function readElevation(tile, signal) {
-  const response = await fetchTile(tileUrl(elevationTiles, tile), signal);
+const fallbackElevationTiles = 'https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png';
+
+async function readElevation(tile, source, signal) {
+  const response = await fetchTile(tileUrl(source, tile), AbortSignal.any([signal, AbortSignal.timeout(8000)]));
   // Elevation values are encoded in RGB. Disable profile conversions during decode.
   const png = await createImageBitmap(await response.blob(), { colorSpaceConversion: 'none' });
   try {
@@ -31,7 +33,12 @@ export async function createTerrain(signal) {
   ];
   const images = new Map();
   await loadTiles(tilesInBounds(coverage, elevationZoom), 5, async tile => {
-    images.set(tile.id, await readElevation(tile, signal));
+    try {
+      images.set(tile.id, await readElevation(tile, elevationTiles, signal));
+    } catch {
+      signal.throwIfAborted();
+      images.set(tile.id, await readElevation(tile, fallbackElevationTiles, signal));
+    }
   }, signal);
   signal.throwIfAborted();
 

@@ -18,7 +18,7 @@ The browser needs WebGL 2 and access to the geographic tile hosts. The Vercel co
 ## Geography and architecture
 
 - [OpenStreetMap](https://www.openstreetmap.org/copyright) supplies the building footprints, roads, lake outlines and waterways through [OpenFreeMap's OpenMapTiles vector service](https://github.com/hyperknot/openfreemap/blob/main/README.md). The decoder clips tile buffers, projects the geometries, and streams bounded chunks, starting near the linked viewpoint or Phewa Lake.
-- [Mapterhorn](https://mapterhorn.com/data-access/) supplies Terrarium elevation tiles. The terrain uses a spaced grid with elevations decoded from real samples. Roads, water and foundations share the terrain sampler.
+- [Mapterhorn](https://mapterhorn.com/data-access/) supplies Terrarium elevation tiles, with [Tilezen on AWS](https://registry.opendata.aws/terrain-tiles/) as a fallback. The terrain uses a spaced grid with elevations decoded from real samples. Roads, water and foundations share the terrain sampler.
 - [Geofabrik's Nepal extract](https://download.geofabrik.de/asia/nepal.html) is an option for a future reproducible, self-hosted dataset with access to raw OSM tags. [Overture Buildings](https://docs.overturemaps.org/guides/buildings/) can supplement coverage after deduplicating overlaps and preserving source attribution.
 - [src/geo/config.js](src/geo/config.js) defines the WGS84 anchor and coverage. [src/geo](src/geo) handles source ingestion and projection to local UTM metres. [src/world](src/world) converts features into Three.js geometry and manages the camera and rendering. Building geometry is batched by material per tile and mounted near the camera target.
 
