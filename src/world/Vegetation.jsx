@@ -1,0 +1,25 @@
+import { memo, useLayoutEffect, useRef } from 'react';
+import { Color, Object3D } from 'three';
+
+const greens = ['#41684c', '#567b4e', '#63804c'].map(value => new Color(value));
+
+export const Vegetation = memo(function Vegetation({ trees, terrain, geometry, material }) {
+  const canopy = useRef(null);
+  useLayoutEffect(() => {
+    if (!canopy.current) return;
+    const dummy = new Object3D();
+    for (let i = 0; i < trees.length; i++) {
+      const [x, z, height] = trees[i];
+      dummy.position.set(x, terrain.heightAt(x, z) + height * .44, z);
+      dummy.scale.set(height * .48, height, height * .48);
+      dummy.updateMatrix();
+      canopy.current.setMatrixAt(i, dummy.matrix);
+      canopy.current.setColorAt(i, greens[i % greens.length]);
+    }
+    canopy.current.instanceMatrix.needsUpdate = true;
+    canopy.current.instanceColor.needsUpdate = true;
+    canopy.current.computeBoundingSphere();
+  }, [trees, terrain]);
+
+  return trees.length > 0 && <instancedMesh ref={canopy} args={[geometry, material, trees.length]} />;
+});

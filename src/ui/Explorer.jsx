@@ -19,16 +19,21 @@ function Search({ places, onSelect }) {
   const [category, setCategory] = useState('');
   const [open, setOpen] = useState(false);
   const results = useMemo(() => {
+    if (!open) return [];
     const normalized = query.trim().toLowerCase();
     const candidates = normalized || category ? [...landmarkPlaces, ...places] : landmarkPlaces;
     const seen = new Set();
-    return candidates.filter(place => {
+    const matches = [];
+    for (const place of candidates) {
       const label = place.name.toLowerCase();
-      if (!label.includes(normalized) || category && !categories[category].test(place.category) || seen.has(label)) return false;
-      seen.add(label);
-      return true;
-    }).slice(0, 18);
-  }, [places, query, category]);
+      const key = `${label}:${place.coordinates.map(value => value.toFixed(3)).join(',')}`;
+      if (!label.includes(normalized) || category && !categories[category].test(place.category) || seen.has(key)) continue;
+      seen.add(key);
+      matches.push(place);
+      if (matches.length === 18) break;
+    }
+    return matches;
+  }, [places, query, category, open]);
 
   function choose(place) {
     onSelect(place);
@@ -48,10 +53,14 @@ function Search({ places, onSelect }) {
           {Object.keys(categories).map(name => <option key={name}>{name}</option>)}
         </select>
       </form>
+      {!open && <button type="button" className="landmark-shortcut" onClick={() => {
+        setCategory('');
+        setOpen(true);
+      }}>Browse landmarks</button>}
       {open && (
         <div className="results">
           <button type="button" onClick={() => setOpen(false)}>Close results</button>
-          {results.map(place => <button type="button" key={place.id ?? place.name} onClick={() => choose(place)}>
+          {results.map(place => <button type="button" key={place.id ?? `${place.name}:${place.coordinates.join(',')}`} onClick={() => choose(place)}>
             {place.name}<small>{place.category.replaceAll('_', ' ')}</small>
           </button>)}
           {!results.length && <p>No matching mapped places loaded.</p>}
@@ -61,7 +70,34 @@ function Search({ places, onSelect }) {
   );
 }
 
-export function Explorer({ places, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, night, setNight, traversalReady }) {
+export function Explorer({ places, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, night, setNight, traversalReady, sceneAvailable, shareView }) {
+  const [controlMessage, setControlMessage] = useState('');
+  const [sharedUrl, setSharedUrl] = useState('');
+
+  async function copyView() {
+    shareView.current?.();
+    const url = window.location.href;
+    try {
+      await navigator.clipboard.writeText(url);
+      setSharedUrl('');
+      setControlMessage('View link copied.');
+    } catch {
+      setSharedUrl(url);
+      setControlMessage('Select the link to copy it.');
+    }
+  }
+
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+      setControlMessage('');
+    } catch (error) {
+      console.warn('Fullscreen unavailable', error);
+      setControlMessage('Fullscreen is unavailable in this browser.');
+    }
+  }
+
   function hold(code) {
     const release = () => input.current.delete(code);
     return {
@@ -82,15 +118,17 @@ export function Explorer({ places, detail, onSelect, onClose, mode, setMode, inp
         <h2>{detail.name}</h2>
         {detail.description && <p>{detail.description}</p>}
         <p>{detail.coordinates[1].toFixed(5)}° N, {detail.coordinates[0].toFixed(5)}° E</p>
+        {Number.isFinite(detail.height) && <p>{detail.heightSource === 'mapped' ? 'Mapped height'
+          : detail.heightSource === 'levels' ? 'Height estimated from floor count' : 'Estimated height'} · {detail.height.toFixed(1)} m</p>}
         {detail.source && <a href={detail.source} target="_blank" rel="noreferrer">Place information</a>}
         <a href={`https://www.openstreetmap.org/?mlat=${detail.coordinates[1]}&mlon=${detail.coordinates[0]}#map=18/${detail.coordinates[1]}/${detail.coordinates[0]}`}
           target="_blank" rel="noreferrer">OpenStreetMap</a>
       </aside>}
-      <nav className="mode-bar" aria-label="Traversal mode">
-        {modes.map(name => <button type="button" key={name} aria-pressed={name === mode} disabled={['Drive', 'Sail'].includes(name) && !traversalReady}
+      {sceneAvailable && <nav className="mode-bar" aria-label="Traversal mode">
+        {modes.map(name => <button type="button" key={name} aria-pressed={name === mode} disabled={traversalReady[name] === false}
           onClick={event => { setMode(name); event.currentTarget.blur(); }}>{name}</button>)}
-      </nav>
-      <div className="world-options">
+      </nav>}
+      {sceneAvailable && <div className="world-options">
         {weather && <a href="https://open-meteo.com/" title={`Open-Meteo · ${weather.time} Nepal time`}>
           {Math.round(weather.temperature_2m)}°C · {condition(weather.weather_code)}
         </a>}
@@ -98,18 +136,19 @@ export function Explorer({ places, detail, onSelect, onClose, mode, setMode, inp
           <summary>View controls</summary>
           <button type="button" onClick={reset}>Reset view</button>
           <button type="button" aria-pressed={night} onClick={setNight}>Night</button>
-          {document.fullscreenEnabled && <button type="button" onClick={() => {
-            const action = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
-            action.catch(() => {});
-          }}>Fullscreen</button>}
+          <button type="button" disabled={mode !== 'Explore'} onClick={copyView}>Copy view link</button>
+          {sharedUrl && <input type="url" className="share-link" aria-label="View link" readOnly
+            value={sharedUrl} onFocus={event => event.target.select()} />}
+          {document.fullscreenEnabled && <button type="button" onClick={toggleFullscreen}>Fullscreen</button>}
+          {controlMessage && <p role="status">{controlMessage}</p>}
           {Object.keys(layers).map(key => <label key={key}>
             <input type="checkbox" checked={layers[key]} onChange={event => {
               const checked = event.target.checked;
               setLayers(previous => ({ ...previous, [key]: checked }));
-            }} /> {key[0].toUpperCase() + key.slice(1)}
+            }} /> {key === 'activity' ? 'Animate clouds and water' : key[0].toUpperCase() + key.slice(1)}
           </label>)}
         </details>
-      </div>
+      </div>}
       {mode !== 'Explore' && <>
         <p className="mode-hint">W/S move · A/D steer{mode === 'Fly' ? ' · Q/E descend or climb' : ''}</p>
         <div className="movement" aria-label="Touch movement controls">

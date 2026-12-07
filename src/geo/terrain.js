@@ -21,6 +21,41 @@ async function readElevation(tile, source, signal) {
   }
 }
 
+export function elevationAtTilePoint(images, zoom, tileX, tileY) {
+  const x = Math.floor(tileX);
+  const y = Math.floor(tileY);
+  const image = images.get(`${zoom}/${x}/${y}`);
+  if (!image) throw new Error('Elevation data is missing for part of the prototype boundary.');
+  const px = (tileX - x) * image.width - .5;
+  const py = (tileY - y) * image.height - .5;
+  const left = Math.floor(px);
+  const top = Math.floor(py);
+  const u = px - left;
+  const v = py - top;
+
+  function sample(column, row) {
+    let source = image;
+    if (column < 0 || row < 0 || column >= image.width || row >= image.height) {
+      const sampleX = x + (column + .5) / image.width;
+      const sampleY = y + (row + .5) / image.height;
+      const sx = Math.floor(sampleX);
+      const sy = Math.floor(sampleY);
+      const neighbor = images.get(`${zoom}/${sx}/${sy}`);
+      if (neighbor) {
+        source = neighbor;
+        column = Math.floor((sampleX - sx) * source.width);
+        row = Math.floor((sampleY - sy) * source.height);
+      }
+    }
+    const offset = (Math.max(0, Math.min(source.height - 1, row)) * source.width
+      + Math.max(0, Math.min(source.width - 1, column))) * 4;
+    return terrarium(source.data[offset], source.data[offset + 1], source.data[offset + 2]);
+  }
+
+  return (sample(left, top) * (1 - u) + sample(left + 1, top) * u) * (1 - v)
+    + (sample(left, top + 1) * (1 - u) + sample(left + 1, top + 1) * u) * v;
+}
+
 export async function createTerrain(signal) {
   const [minX, minZ, maxX, maxZ] = projectedBounds(bounds);
   const corners = [[minX, minZ], [minX, maxZ], [maxX, minZ], [maxX, maxZ]]
@@ -35,9 +70,13 @@ export async function createTerrain(signal) {
   await loadTiles(tilesInBounds(coverage, elevationZoom), 5, async tile => {
     try {
       images.set(tile.id, await readElevation(tile, elevationTiles, signal));
-    } catch {
+    } catch (primaryError) {
       signal.throwIfAborted();
-      images.set(tile.id, await readElevation(tile, fallbackElevationTiles, signal));
+      try {
+        images.set(tile.id, await readElevation(tile, fallbackElevationTiles, signal));
+      } catch (fallbackError) {
+        throw new AggregateError([primaryError, fallbackError], `Elevation tile ${tile.id} is unavailable`);
+      }
     }
   }, signal);
   signal.throwIfAborted();
@@ -51,13 +90,8 @@ export async function createTerrain(signal) {
   for (let row = 0; row <= rows; row++) {
     for (let column = 0; column <= columns; column++) {
       const [tileX, tileY] = tilePoint(unproject(minX + column * dx, minZ + row * dz), elevationZoom);
-      const x = Math.floor(tileX);
-      const y = Math.floor(tileY);
-      const image = images.get(`${elevationZoom}/${x}/${y}`);
-      if (!image) throw new Error('Elevation data is missing for part of the prototype boundary.');
-      const pixel = (Math.floor((tileY - y) * image.height) * image.width
-        + Math.floor((tileX - x) * image.width)) * 4;
-      heights[row * (columns + 1) + column] = terrarium(...image.data.subarray(pixel, pixel + 3)) - elevationDatum;
+      heights[row * (columns + 1) + column] =
+        elevationAtTilePoint(images, elevationZoom, tileX, tileY) - elevationDatum;
     }
   }
 

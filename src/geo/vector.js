@@ -3,6 +3,8 @@ import Pbf from 'pbf';
 import polygonClipping from 'polygon-clipping';
 import { bounds, openingFocus, vectorTiles, vectorZoom } from './config.js';
 import { project } from './projection.js';
+import { createSpatialIndex, containsPoint } from './spatial.js';
+import { treePositions } from './vegetation.js';
 import { clipSegment, buildingHeight } from './features.js';
 import { fetchTile, loadTiles, tileCorners, tilePoint, tilesInBounds, tileUrl } from './tiles.js';
 
@@ -48,7 +50,7 @@ async function readChunk(tile, signal, template) {
   const rectangle = [[[west, south], [east, south], [east, north], [west, north], [west, south]]];
   const chunk = {
     id: tile.id, center: project([(west + east) / 2, (south + north) / 2]),
-    buildings: [], roads: [], water: [], rivers: [], places: [], skipped: 0,
+    buildings: [], roads: [], water: [], rivers: [], airfield: [], airfieldLines: [], trees: [], places: [], skipped: 0,
   };
   const response = await fetchTile(tileUrl(template, tile), AbortSignal.any([signal, AbortSignal.timeout(12000)]));
   if (response.status === 204) return chunk;
@@ -82,13 +84,30 @@ async function readChunk(tile, signal, template) {
   for (const layer of ['poi', 'aerodrome_label', 'park']) {
     readLayer(data, layer, tile, chunk, (geometry, properties) => {
       const name = properties['name:en'] ?? properties.name_en ?? properties.name;
-      if (!name || geometry?.type !== 'Point') return;
+      if (typeof name !== 'string' || !name.trim() || geometry?.type !== 'Point') return;
       const coordinates = geometry.coordinates;
       const [lng, lat] = coordinates;
       if (lng < west || lng >= east || lat < south || lat >= north) return;
-      chunk.places.push({ name, coordinates, category: properties.subclass ?? properties.class ?? layer });
+      chunk.places.push({ name: name.trim(), coordinates, category: String(properties.subclass ?? properties.class ?? layer) });
     });
   }
+  readLayer(data, 'aeroway', tile, chunk, (geometry, properties) => {
+    if (!['runway', 'taxiway', 'apron'].includes(properties.class)) return;
+    for (const rings of polygonRings(geometry, rectangle)) chunk.airfield.push({ rings });
+    for (const points of lineSegments(geometry, [west, south, east, north])) {
+      chunk.airfieldLines.push({ points, kind: properties.class });
+    }
+  });
+  const woods = [];
+  readLayer(data, 'landcover', tile, chunk, (geometry, properties) => {
+    if (properties.class === 'wood') woods.push(...polygonRings(geometry, rectangle));
+  });
+  const spatial = createSpatialIndex([chunk]);
+  chunk.buildings = chunk.buildings.filter(({ rings }) => {
+    const lake = spatial.waterAt(...rings[0][0]);
+    return !lake || lake.river || !rings[0].every(([px, pz]) => containsPoint(lake.rings, px, pz));
+  });
+  chunk.trees = treePositions(woods, spatial, [west, south, east, north], chunk.airfield, chunk.airfieldLines);
   return chunk;
 }
 

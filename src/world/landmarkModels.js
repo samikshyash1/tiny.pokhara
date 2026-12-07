@@ -66,6 +66,7 @@ function pagoda(group) {
   column(group, 'stone', 0, 0.35, 0, 20, 20, 0.7);
   column(group, 'white', 0, 1.5, 0, 17, 17, 1.6);
   column(group, 'white', 0, 3.2, 0, 14.5, 14.5, 1.8);
+  column(group, 'stone', 0, 4.05, 0, 14.65, 14.65, .18);
   column(group, 'white', 0, 5.4, 0, 11.5, 11.5, 2.6);
   sphere(group, 'white', 0, 6.7, 0, 11.5, 12, 11.5, true);
   for (let side = 0; side < 4; side++) {
@@ -93,6 +94,11 @@ function bindhyabasini(group) {
   box(group, 'white', 0, 3, 0, 6.8, 4, 6.8);
   box(group, 'wood', 0, 2.7, 3.43, 1.8, 3.05, 0.1);
   box(group, 'gold', 0, 4.25, 3.47, 2.1, 0.23, 0.13);
+  for (const x of [-2.15, 2.15]) {
+    box(group, 'stone', x, 2.8, 3.42, .84, 1.48, .14);
+    box(group, 'dark', x, 2.8, 3.51, .56, 1.13, .08);
+    box(group, 'white', x, 2.04, 3.47, 1.04, .12, .22);
+  }
   box(group, 'white', 0, 5.06, 0, 7.5, 0.45, 7.5);
   sphere(group, 'white', 0, 5.25, 0, 3.5, 4.9, 3.5, true);
   column(group, 'gold', 0, 10.35, 0, 0.8, 0.3, 0.74);

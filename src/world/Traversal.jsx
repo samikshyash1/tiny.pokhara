@@ -1,12 +1,8 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import { Vector3 } from 'three';
-import { project } from '../geo/projection.js';
+import { traversalStart } from '../geo/traversal.js';
 
-const starts = {
-  Walk: [83.9588, 28.2117], Drive: [83.9588, 28.2117],
-  Sail: [83.9502, 28.2096], Fly: [83.9588, 28.2117],
-};
 const speeds = { Walk: 5.5, Drive: 32, Sail: 15, Fly: 84 };
 const keys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'KeyQ', 'KeyE']);
 
@@ -69,7 +65,7 @@ export function Traversal({ mode, terrain, spatial, onFocus, input }) {
       pressed.current.add(event.code);
     }
     const keyup = event => pressed.current.delete(event.code);
-    const blur = () => pressed.current.clear();
+    const blur = () => { pressed.current.clear(); input.current.clear(); };
     window.addEventListener('keydown', keydown);
     window.addEventListener('keyup', keyup);
     window.addEventListener('blur', blur);
@@ -78,17 +74,14 @@ export function Traversal({ mode, terrain, spatial, onFocus, input }) {
       window.removeEventListener('keyup', keyup);
       window.removeEventListener('blur', blur);
     };
-  }, []);
+  }, [input]);
 
   useFrame((_, elapsed) => {
     const dt = Math.min(elapsed, .05);
     if (!location.current) {
-      let [x, z] = project(starts[mode]);
-      if (mode === 'Drive') {
-        const road = spatial.nearestRoad(x, z);
-        if (road) ({ x, z } = road);
-      }
-      location.current = { x, z, heading: Math.PI, altitude: 140 };
+      const start = traversalStart(mode, spatial);
+      if (!start) return;
+      location.current = { ...start, altitude: 140 };
     }
 
     const state = location.current;

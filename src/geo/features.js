@@ -7,7 +7,12 @@ export function buildingHeight(properties) {
   const height = number(properties.render_height ?? properties.height);
   const levels = number(properties['building:levels']);
   const fallback = properties.class === 'industrial' ? 5 : 7.5;
-  return { minHeight, height: Math.max(minHeight + 2.5, height || levels * 3 || fallback) };
+  const minimum = minHeight + 2.5;
+  return {
+    minHeight,
+    height: Math.max(minimum, height || levels * 3 || fallback),
+    heightSource: height >= minimum ? 'mapped' : !height && levels * 3 >= minimum ? 'levels' : 'estimated',
+  };
 }
 
 // Liang–Barsky clipping keeps lines inside their tile and the configured region.

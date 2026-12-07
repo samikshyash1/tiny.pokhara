@@ -89,3 +89,34 @@ button:disabled { opacity: .45; cursor: default; }
   .brand h1 { font-size: 1.4rem; }
   .world-options { font-size: .85rem; }
 }
+
+.landmark-shortcut {
+  margin-top: .3rem;
+  min-height: 2.15rem;
+  background: transparent;
+  color: #e6ecd3;
+  padding: .25rem .45rem;
+}
+.landmark-shortcut:hover { background: #486050; }
+.world-options details[open] { max-height: min(65dvh, 27rem); overflow-y: auto; }
+.world-options .share-link { width: 100%; color: #20382e; background: #e9ebdb; }
+.world-options p { max-width: 14rem; }
+select:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid #f4bd66; outline-offset: 2px; }
+@media (max-width: 600px) {
+  .brand { padding: .55rem .75rem; }
+  .brand h1 { font-size: clamp(1.15rem, 5vw, 1.55rem); }
+  .world-options { right: .75rem; max-width: min(42%, 12rem); }
+  .world-options > a { display: none; }
+  .place-search { top: 5.1rem; }
+  .place-search select { max-width: 43%; }
+  .place-card { top: auto; bottom: 6.5rem; max-height: 37dvh; }
+  .mode-bar { width: max-content; max-width: calc(100% - 1rem); }
+  .mode-bar button { min-width: 0; padding-inline: .4rem; }
+  .tile-status { bottom: .15rem; left: .5rem; max-width: 57%; font-size: .75rem; }
+  .tile-status button { min-height: 1.6rem; margin-top: 0; }
+  .attribution { max-width: 40%; gap: .15rem .35rem; font-size: .65rem; }
+}
+@media (max-height: 450px) {
+  .place-search { top: 4.75rem; }
+  .place-card { top: auto; bottom: 6rem; max-height: 34dvh; }
+}

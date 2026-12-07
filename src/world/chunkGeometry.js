@@ -25,6 +25,7 @@ function positionsGeometry(positions) {
 }
 
 const wallColors = ['#d9b68f', '#eee0c4', '#c68f75', '#b0b4a6', '#d8c39b'].map(value => new Color(value));
+const baseColors = wallColors.map(color => color.clone().multiplyScalar(.83));
 const roofColors = ['#746b61', '#a16c55', '#737e7e', '#9d8d73'].map(value => new Color(value));
 
 export function buildingGeometry(buildings, terrain) {
@@ -41,7 +42,9 @@ export function buildingGeometry(buildings, terrain) {
   for (const { rings, height, minHeight } of buildings) {
     const [x, z] = rings[0][0];
     const hash = (Math.imul(Math.round(x), 73856093) ^ Math.imul(Math.round(z), 19349663)) >>> 0;
-    const wall = wallColors[hash % wallColors.length];
+    const palette = hash % wallColors.length;
+    const wall = wallColors[palette];
+    const base = baseColors[palette];
     const roof = roofColors[hash % roofColors.length];
     let grade = Infinity;
     for (const [px, pz] of rings[0]) grade = Math.min(grade, terrain.heightAt(px, pz));
@@ -55,10 +58,32 @@ export function buildingGeometry(buildings, terrain) {
     });
     const faces = ShapeUtils.triangulateShape(contours[0], contours.slice(1));
     const points = contours.flat().map(({ x: px, y: pz }) => [px, pz]);
-    for (const [a, b, c] of faces) {
-      vertex(points[a], top, roof);
-      vertex(points[c], top, roof);
-      vertex(points[b], top, roof);
+    let eaves = top;
+    const size = points.length === 4 ? points.map(([px, pz], i) => {
+      const [nx, nz] = points[(i + 1) % 4];
+      return Math.hypot(nx - px, nz - pz);
+    }) : [];
+    const rectangular = size.length === 4 && Math.min(...size) > 4 && Math.max(...size) < 35
+      && Math.abs(size[0] - size[2]) < .4 && Math.abs(size[1] - size[3]) < .4
+      && Math.abs(Math.hypot(points[2][0] - points[0][0], points[2][1] - points[0][1]) - Math.hypot(size[0], size[1])) < .4;
+    if (rectangular && hash % 4 === 0 && height - minHeight > 4) {
+      const index = size[0] >= size[1] ? 0 : 1;
+      const [a, b, c, d] = [0, 1, 2, 3].map(i => points[(index + i) % 4]);
+      const left = [(a[0] + d[0]) / 2, (a[1] + d[1]) / 2];
+      const right = [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2];
+      eaves = top - Math.min(2.4, Math.min(...size) * .19, (height - minHeight) * .24);
+      for (const [first, second, ridge] of [[a, b, right], [c, d, left], [b, c, right], [d, a, left]]) {
+        const color = first === a || first === c ? roof : wall;
+        vertex(first, eaves, color); vertex(second, eaves, color); vertex(ridge, top, color);
+      }
+      vertex(a, eaves, roof); vertex(right, top, roof); vertex(left, top, roof);
+      vertex(c, eaves, roof); vertex(left, top, roof); vertex(right, top, roof);
+    } else {
+      for (const [a, b, c] of faces) {
+        vertex(points[a], top, roof);
+        vertex(points[c], top, roof);
+        vertex(points[b], top, roof);
+      }
     }
     let start = 0;
     for (const contour of contours) {
@@ -70,12 +95,12 @@ export function buildingGeometry(buildings, terrain) {
         const bays = levels && length >= 2.2 ? Math.max(1, Math.round(length / 3.1)) : 0;
         const u = bays || 0.02;
         const v = bays ? levels : 0.02;
-        vertex(a, bottom, wall, 0.02, 0.02);
-        vertex(b, bottom, wall, u, 0.02);
-        vertex(a, top, wall, 0.02, v);
-        vertex(a, top, wall, 0.02, v);
-        vertex(b, bottom, wall, u, 0.02);
-        vertex(b, top, wall, u, v);
+        vertex(a, bottom, base, 0.02, 0.02);
+        vertex(b, bottom, base, u, 0.02);
+        vertex(a, eaves, wall, 0.02, v);
+        vertex(a, eaves, wall, 0.02, v);
+        vertex(b, bottom, base, u, 0.02);
+        vertex(b, eaves, wall, u, v);
       }
       start += contour.length;
     }
@@ -90,7 +115,7 @@ export function buildingGeometry(buildings, terrain) {
 
 const roadWidths = {
   motorway: 16, trunk: 12, primary: 10, secondary: 8, tertiary: 7,
-  minor: 5, service: 3.5, track: 2.8, path: 1.5,
+  minor: 5, service: 3.5, track: 2.8, path: 1.5, runway: 45, taxiway: 18,
 };
 const riverWidths = { river: 5, canal: 3.5, stream: 2, drain: 1 };
 
@@ -125,7 +150,7 @@ export function ribbonGeometry(features, terrain, water = false) {
   return positionsGeometry(vertices);
 }
 
-export function waterGeometry(polygons, terrain) {
+export function surfaceGeometry(polygons, terrain, { lift, spacing }) {
   const vertices = [];
   for (const { rings } of polygons) {
     const geometry = new ShapeGeometry(shapeFor(rings));
@@ -145,17 +170,26 @@ export function waterGeometry(polygons, terrain) {
           return Math.hypot(x - nx, z - nz);
         });
         const longest = Math.max(...lengths);
-        if (longest > 120) {
+        if (longest > spacing) {
           const side = lengths.indexOf(longest);
           const [a, b, c] = [0, 1, 2].map(offset => triangle[(side + offset) % 3]);
           const midpoint = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
           triangles.push([a, midpoint, c], [midpoint, b, c]);
         } else {
-          for (const [x, z] of triangle) vertices.push(x, terrain.heightAt(x, z) + 2.1, z);
+          for (const [x, z] of triangle) vertices.push(x, terrain.heightAt(x, z) + lift, z);
         }
       }
     }
     geometry.dispose();
   }
-  return positionsGeometry(vertices);
+  const geometry = positionsGeometry(vertices);
+  if (geometry) {
+    const uv = new Float32Array(vertices.length / 3 * 2);
+    for (let i = 0; i < vertices.length / 3; i++) {
+      uv[i * 2] = vertices[i * 3] / 85;
+      uv[i * 2 + 1] = -vertices[i * 3 + 2] / 85;
+    }
+    geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  }
+  return geometry;
 }

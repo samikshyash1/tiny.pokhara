@@ -13,6 +13,10 @@ export const landmarks = [
   ['matepani', 'Matepani Gumba', 'Monastery', [84.007262, 28.216579], 'A Buddhist monastery on a hill in eastern Pokhara.', tourism, 24],
   ['sarangkot', 'Sarangkot Viewpoint', 'Viewpoint', [83.9485, 28.2478], 'A ridge above the valley known for sunrise views of the Annapurna range.', 'https://ntb.gov.np/en/sarangkot'],
   ['begnas', 'Begnas Lake', 'Lake', [84.1024, 28.1765], 'A freshwater lake east of central Pokhara, within the Pokhara lake cluster.', lakes],
+  ['davisFalls', 'Davis Falls', 'Waterfall', [83.959239, 28.190081], 'Phewa Lake’s outflow plunges into a rocky channel at Patale Chhango. The marker identifies the falls at surface level.', 'https://www.wikidata.org/wiki/Q37724'],
+  ['gupteshwor', 'Gupteshwor Mahadev Cave', 'Cave', [83.957847, 28.189552], 'A cave shrine across the road from Davis Falls. The marker is at the surface; the underground passages are below the terrain mesh.', 'https://gupteshworcave.com.np/'],
+  ['mahendra', 'Mahendra Cave', 'Cave', [83.979361, 28.272111], 'A limestone cave in Batulechaur. The marker identifies the vicinity of the entrance.', 'https://tuhat.helsinki.fi/ws/files/96550092/Bats_batsofNepalFieldguide_Acharyaetal.2010.pdf'],
+  ['setiGorge', 'Seti River Gorge', 'Gorge', [83.98902, 28.24544], 'The marker is at K.I. Singh Bridge, one of the city’s viewpoints over the narrow Seti gorge.', 'https://trade.ntb.gov.np/wp-content/uploads/2023/04/paradise-pokhara-booklet-2020.pdf#page=19'],
   ['airport', 'Pokhara International Airport', 'Airport', [84.014894, 28.183803], 'Pokhara’s international aerodrome. The marker indicates the published airport reference point.', 'https://e-aip.caanepal.gov.np/_uploads/_pdf/37c05275a077384366cf94dba88b4f79.pdf'],
 ];
 export const landmarkPlaces = landmarks.map(([id, name, category, coordinates, description, source, radius]) =>

@@ -21,18 +21,26 @@ function Landmark({ place, terrain, select, near }) {
   );
 }
 
-const lakeside = landmarkPlaces.find(place => place.id === 'lakeside');
-const [lakesideX, lakesideZ] = project(lakeside.coordinates);
+const markerSites = landmarkPlaces.filter(place => !place.radius).map(place =>
+  ({ ...place, position: project(place.coordinates) }));
 
 export function Landmarks({ terrain, select, focus, showPins }) {
+  const visible = showPins
+    ? [...modeledSites, ...markerSites]
+      .map(place => ({ place, distance: Math.hypot(place.position[0] - focus[0], place.position[1] - focus[1]) }))
+      .filter(({ distance }) => distance < 2800)
+      .sort((a, b) => a.distance - b.distance)
+      .slice(0, 4)
+      .map(({ place }) => place)
+    : [];
   return <>
-    {modeledSites.map(place => (
-      <Landmark key={place.id} place={place} terrain={terrain} select={select}
-        near={showPins && Math.hypot(place.position[0] - focus[0], place.position[1] - focus[1]) < 2800} />
-    ))}
-    {showPins && Math.hypot(lakesideX - focus[0], lakesideZ - focus[1]) < 2200 &&
-      <Html position={[lakesideX, terrain.heightAt(lakesideX, lakesideZ) + 26, lakesideZ]} center zIndexRange={[8, 0]}>
-        <button type="button" className="scene-pin" onClick={() => select(lakeside)}>{lakeside.name}</button>
-      </Html>}
+    {modeledSites.map(place => <Landmark key={place.id} place={place} terrain={terrain}
+      select={select} near={visible.includes(place)} />)}
+    {visible.filter(place => !place.radius).map(place => {
+      const [x, z] = place.position;
+      return <Html key={place.id} position={[x, terrain.heightAt(x, z) + 25, z]} center zIndexRange={[8, 0]}>
+        <button type="button" className="scene-pin" onClick={() => select(place)}>{place.name}</button>
+      </Html>;
+    })}
   </>;
 }

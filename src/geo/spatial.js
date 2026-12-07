@@ -35,7 +35,7 @@ export function createSpatialIndex(chunks = []) {
     if (indexed.has(chunk)) return;
     indexed.add(chunk);
     for (const road of chunk.roads) {
-      if (road.kind !== 'path' && road.kind !== 'track') insert('roads', road, road.points, 70);
+      insert('roads', road, road.points, 70);
     }
     for (const building of chunk.buildings) insert('buildings', building, building.rings[0]);
     for (const water of chunk.water) insert('water', water, water.rings[0]);
@@ -46,14 +46,17 @@ export function createSpatialIndex(chunks = []) {
     addChunk,
     buildingAt: (x, z) => at(x, z)?.buildings.find(({ rings }) => containsPoint(rings, x, z)),
     waterAt: (x, z) => at(x, z)?.water.find(({ rings }) => containsPoint(rings, x, z)),
-    nearestRoad(x, z, radius = 70) {
+    nearestRoad(x, z, radius = 70, includePaths = false) {
       let result;
       let nearest = radius * radius;
       for (const road of at(x, z)?.roads ?? []) {
+        if (!includePaths && (road.kind === 'path' || road.kind === 'track')) continue;
         const [[ax, az], [bx, bz]] = road.points;
         const dx = bx - ax;
         const dz = bz - az;
-        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+        const lengthSquared = dx * dx + dz * dz;
+        if (!lengthSquared) continue;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / lengthSquared));
         const px = ax + dx * t;
         const pz = az + dz * t;
         const distance = (x - px) ** 2 + (z - pz) ** 2;
