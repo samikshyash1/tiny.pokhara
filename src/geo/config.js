@@ -1,6 +1,6 @@
 export const origin = [83.9856, 28.2096];
 export const openingFocus = [83.955, 28.216];
-export const bounds = [83.918, 28.153, 84.124, 28.272];
+export const bounds = [83.918, 28.153, 84.124, 28.302];
 export const vectorZoom = 14;
 export const elevationZoom = 12;
 export const terrainSpacing = 42;

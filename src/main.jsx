@@ -1,9 +1,12 @@
 import { Canvas } from '@react-three/fiber';
-import { Component, useEffect, useState } from 'react';
+import { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createTerrain } from './geo/terrain.js';
 import { streamChunks } from './geo/vector.js';
+import { parseView } from './geo/view.js';
 import { cameraStart, World } from './world/World.jsx';
+import { Explorer } from './ui/Explorer.jsx';
+import { fetchWeather } from './weather.js';
 import './style.css';
 
 const webglAvailable = (() => {
@@ -33,6 +36,51 @@ function App() {
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [reset, setReset] = useState(0);
+  const [detail, setDetail] = useState(null);
+  const [selected, setSelected] = useState(null);
+  const [mode, setMode] = useState('Explore');
+  const [weather, setWeather] = useState(null);
+  const [lightOverride, setLightOverride] = useState(null);
+  const [layers, setLayers] = useState({ buildings: true, roads: true, water: true, landmarks: true, activity: true });
+  const input = useRef(new Set());
+  const world = useRef({ terrain: null, loaded: new Set() });
+  const places = useMemo(() => chunks.flatMap(chunk => chunk.places), [chunks]);
+  const tilesReady = Boolean(progress && progress.complete >= progress.total && world.current.loaded.size > 0);
+  const night = lightOverride ?? weather?.is_day === 0;
+
+  const choosePlace = useCallback((place, focus = true) => {
+    setDetail(place);
+    if (focus) {
+      setMode('Explore');
+      setSelected({ ...place });
+    }
+  }, []);
+  const changeMode = useCallback(value => {
+    input.current.clear();
+    setMode(value);
+    setSelected(null);
+    setDetail(null);
+  }, []);
+  function resetCamera() {
+    changeMode('Explore');
+    const url = new URL(window.location.href);
+    const fragment = new URLSearchParams(url.hash.slice(1));
+    if (fragment.has('view')) {
+      fragment.delete('view');
+      url.hash = fragment.toString();
+      window.history.replaceState(window.history.state, '', url);
+    }
+    setReset(value => value + 1);
+  }
+
+  useEffect(() => {
+    if (!webglAvailable) return;
+    const controller = new AbortController();
+    const refresh = () => fetchWeather(controller.signal).then(setWeather).catch(() => {});
+    refresh();
+    const timer = window.setInterval(refresh, 15 * 60 * 1000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, []);
 
   useEffect(() => {
     if (!webglAvailable) return;
@@ -40,10 +88,16 @@ function App() {
     const { signal } = controller;
     async function openWorld() {
       try {
-        const surface = await createTerrain(signal);
-        signal.throwIfAborted();
-        setTerrain(surface);
-        await streamChunks(signal, chunk => setChunks(previous => [...previous, chunk]), setProgress);
+        if (!world.current.terrain) {
+          const surface = await createTerrain(signal);
+          signal.throwIfAborted();
+          world.current.terrain = surface;
+          setTerrain(surface);
+        }
+        await streamChunks(signal, chunk => {
+          world.current.loaded.add(chunk.id);
+          setChunks(previous => [...previous, chunk]);
+        }, setProgress, world.current.loaded, parseView(window.location.hash)?.coordinates);
       } catch {
         if (!signal.aborted) {
           controller.abort();
@@ -57,9 +111,7 @@ function App() {
 
   function retry() {
     setError('');
-    setTerrain(null);
-    setChunks([]);
-    setProgress(null);
+    setProgress({ complete: world.current.loaded.size, total: progress?.total ?? 0, failures: 0 });
     setAttempt(previous => previous + 1);
   }
 
@@ -68,16 +120,17 @@ function App() {
       : !progress || progress.complete < progress.total
         ? `Loading streets and buildings${progress ? ` · ${progress.complete}/${progress.total}` : '…'}`
         : progress.failures
-          ? `${progress.failures} of ${progress.total} city tiles could not load.` : '');
+          ? `${progress.failures} geographic tiles are still unavailable.` : '');
 
   return (
     <main className="relative isolate h-dvh overflow-hidden">
       {terrain && (
         <RenderBoundary>
           <div className="absolute inset-0" role="region" aria-label="Interactive 3D miniature of Pokhara">
-            <Canvas frameloop="demand" dpr={[1, 1.5]} camera={{ position: cameraStart, fov: 43, near: 3, far: 60000 }}
+            <Canvas frameloop={mode === 'Explore' && !layers.activity ? 'demand' : 'always'} dpr={[1, 1.5]} camera={{ position: cameraStart, fov: 43, near: .65, far: 60000 }}
               fallback={<p className="notice">The browser could not open a WebGL canvas.</p>}>
-              <World terrain={terrain} chunks={chunks} reset={reset} />
+              <World terrain={terrain} chunks={chunks} reset={reset} selected={selected}
+                onSelect={choosePlace} mode={mode} layers={layers} input={input} night={night} weather={weather} />
             </Canvas>
           </div>
         </RenderBoundary>
@@ -87,17 +140,14 @@ function App() {
         <h1>Tiny Pokhara</h1>
       </header>
       {status && (
-        <div className="notice" role="status">
+        <div className={terrain ? 'tile-status' : 'notice'} role="status">
           <p>{status}</p>
           {(error || progress?.failures > 0) && <button type="button" onClick={retry}>Retry</button>}
         </div>
       )}
-      {terrain && (
-        <div className="controls absolute bottom-11 left-4 flex flex-wrap items-center gap-3 sm:left-6">
-          <button type="button" onClick={() => setReset(value => value + 1)}>Reset camera</button>
-          <span>Drag to orbit · Scroll or pinch to zoom</span>
-        </div>
-      )}
+      {terrain && <Explorer places={places} detail={detail} onSelect={choosePlace} onClose={() => setDetail(null)}
+        mode={mode} setMode={changeMode} input={input} reset={resetCamera} layers={layers} setLayers={setLayers}
+        weather={weather} night={night} setNight={() => setLightOverride(!night)} traversalReady={tilesReady} />}
       <footer className="attribution absolute bottom-0 right-0">
         <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>
         <a href="https://openfreemap.org/">OpenFreeMap</a>

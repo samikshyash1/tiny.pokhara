@@ -7,15 +7,15 @@ import { clipSegment, buildingHeight } from './features.js';
 import { fetchTile, loadTiles, tileCorners, tilePoint, tilesInBounds, tileUrl } from './tiles.js';
 
 function polygonRings(geometry, rectangle) {
-  const polygons = geometry.type === 'Polygon' ? [geometry.coordinates]
-    : geometry.type === 'MultiPolygon' ? geometry.coordinates : [];
+  const polygons = geometry?.type === 'Polygon' ? [geometry.coordinates]
+    : geometry?.type === 'MultiPolygon' ? geometry.coordinates : [];
   return polygons.length ? polygonClipping.intersection(polygons, rectangle)
     .map(polygon => polygon.map(ring => ring.slice(0, -1).map(project))) : [];
 }
 
 function lineSegments(geometry, rectangle) {
-  const lines = geometry.type === 'LineString' ? [geometry.coordinates]
-    : geometry.type === 'MultiLineString' ? geometry.coordinates : [];
+  const lines = geometry?.type === 'LineString' ? [geometry.coordinates]
+    : geometry?.type === 'MultiLineString' ? geometry.coordinates : [];
   const segments = [];
   for (const line of lines) {
     for (let index = 1; index < line.length; index++) {
@@ -26,15 +26,21 @@ function lineSegments(geometry, rectangle) {
   return segments;
 }
 
-function readLayer(tile, name, x, y, zoom, visit) {
+function readLayer(tile, name, address, chunk, visit) {
+  const { x, y, zoom } = address;
   const layer = tile.layers[name];
   for (let index = 0; index < (layer?.length ?? 0); index++) {
-    const feature = layer.feature(index);
-    visit(feature.toGeoJSON(x, y, zoom).geometry, feature.properties);
+    try {
+      const feature = layer.feature(index);
+      visit(feature.toGeoJSON(x, y, zoom).geometry, feature.properties);
+    } catch (error) {
+      // An invalid OSM feature should not discard every valid feature in this tile.
+      if (!chunk.skipped++) console.warn('Invalid map feature in', chunk.id, name, error);
+    }
   }
 }
 
-async function readChunk(tile, signal) {
+async function readChunk(tile, signal, template) {
   const { x, y, zoom } = tile;
   const tileBounds = tileCorners(x, y, zoom);
   const [west, south, east, north] = tileBounds.map((edge, index) =>
@@ -42,55 +48,93 @@ async function readChunk(tile, signal) {
   const rectangle = [[[west, south], [east, south], [east, north], [west, north], [west, south]]];
   const chunk = {
     id: tile.id, center: project([(west + east) / 2, (south + north) / 2]),
-    buildings: [], roads: [], water: [], rivers: [],
+    buildings: [], roads: [], water: [], rivers: [], places: [], skipped: 0,
   };
-  const response = await fetchTile(tileUrl(vectorTiles, tile), signal);
+  const response = await fetchTile(tileUrl(template, tile), AbortSignal.any([signal, AbortSignal.timeout(12000)]));
   if (response.status === 204) return chunk;
   const buffer = new Uint8Array(await response.arrayBuffer());
   if (!buffer.length || east <= west || north <= south) return chunk;
   const data = new VectorTile(new Pbf(buffer));
 
-  readLayer(data, 'building', x, y, zoom, (geometry, properties) => {
+  readLayer(data, 'building', tile, chunk, (geometry, properties) => {
     const heights = buildingHeight(properties);
     for (const rings of polygonRings(geometry, rectangle)) {
-      chunk.buildings.push({ rings, ...heights });
+      chunk.buildings.push({ rings, ...heights, name: properties.name ?? properties['name:en'] });
     }
   });
-  readLayer(data, 'transportation', x, y, zoom, (geometry, properties) => {
+  readLayer(data, 'transportation', tile, chunk, (geometry, properties) => {
     if (properties.brunnel === 'tunnel' || ['rail', 'transit', 'ferry', 'aerialway'].includes(properties.class)) return;
     for (const points of lineSegments(geometry, [west, south, east, north])) {
       chunk.roads.push({ points, kind: properties.class, bridge: properties.brunnel === 'bridge' });
     }
   });
-  readLayer(data, 'water', x, y, zoom, (geometry, properties) => {
+  readLayer(data, 'water', tile, chunk, (geometry, properties) => {
     for (const rings of polygonRings(geometry, rectangle)) {
       chunk.water.push({ rings, river: properties.class === 'river' });
     }
   });
-  readLayer(data, 'waterway', x, y, zoom, (geometry, properties) => {
+  readLayer(data, 'waterway', tile, chunk, (geometry, properties) => {
     if (properties.brunnel === 'tunnel') return;
     for (const points of lineSegments(geometry, [west, south, east, north])) {
       chunk.rivers.push({ points, kind: properties.class });
     }
   });
+  for (const layer of ['poi', 'aerodrome_label', 'park']) {
+    readLayer(data, layer, tile, chunk, (geometry, properties) => {
+      const name = properties['name:en'] ?? properties.name_en ?? properties.name;
+      if (!name || geometry?.type !== 'Point') return;
+      const coordinates = geometry.coordinates;
+      const [lng, lat] = coordinates;
+      if (lng < west || lng >= east || lat < south || lat >= north) return;
+      chunk.places.push({ name, coordinates, category: properties.subclass ?? properties.class ?? layer });
+    });
+  }
   return chunk;
 }
 
-export async function streamChunks(signal, onChunk, onProgress) {
+async function tileTemplate(signal) {
+  try {
+    const response = await fetchTile('https://tiles.openfreemap.org/planet/latest',
+      AbortSignal.any([signal, AbortSignal.timeout(4000)]));
+    const { tiles } = await response.json();
+    const template = tiles?.find(url => url.startsWith('https://tiles.openfreemap.org/') && url.includes('{z}'));
+    return template ?? vectorTiles;
+  } catch {
+    return vectorTiles;
+  }
+}
+
+export async function streamChunks(signal, onChunk, onProgress, loaded = new Set(), focus = openingFocus) {
   const tiles = tilesInBounds(bounds, vectorZoom);
-  const [x, y] = tilePoint(openingFocus, vectorZoom);
+  const [x, y] = tilePoint(focus, vectorZoom);
   const distance = tile => Math.hypot(tile.x + 0.5 - x, tile.y + 0.5 - y);
   tiles.sort((a, b) => distance(a) - distance(b));
-  let complete = 0;
+  const primary = await tileTemplate(signal);
+  let complete = loaded.size;
   let failures = 0;
-  await loadTiles(tiles, 4, async tile => {
-    try {
-      const chunk = await readChunk(tile, signal);
-      if (!signal.aborted) onChunk(chunk);
-    } catch {
+  let skipped = 0;
+  await loadTiles(tiles.filter(tile => !loaded.has(tile.id)), 4, async tile => {
+    let chunk;
+    let lastError;
+    for (const template of [primary, vectorTiles, primary]) {
       if (signal.aborted) return;
-      failures++;
+      try {
+        chunk = await readChunk(tile, signal, template);
+        break;
+      } catch (error) {
+        if (signal.aborted) return;
+        lastError = error;
+        await new Promise(resolve => setTimeout(resolve, 260));
+      }
     }
-    if (!signal.aborted) onProgress({ complete: ++complete, total: tiles.length, failures });
+    if (signal.aborted) return;
+    if (chunk) {
+      skipped += chunk.skipped;
+      onChunk(chunk);
+    } else {
+      failures++;
+      console.warn('City tile unavailable', tile.id, lastError);
+    }
+    onProgress({ complete: ++complete, total: tiles.length, failures, skipped });
   }, signal);
 }

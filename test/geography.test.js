@@ -3,6 +3,7 @@ import test from 'node:test';
 import { bounds, openingFocus, vectorZoom } from '../src/geo/config.js';
 import { buildingHeight, clipSegment } from '../src/geo/features.js';
 import { createHeightSampler, terrarium } from '../src/geo/heightField.js';
+import { orbitOffset, parseView } from '../src/geo/view.js';
 import { loadTiles, tileCorners, tilePoint, tilesInBounds, tileUrl } from '../src/geo/tiles.js';
 
 test('opening view is within a bounded, unique set of Pokhara vector tiles', () => {
@@ -56,4 +57,24 @@ test('tile loading limits concurrency and stops on cancellation', async () => {
   }, controller.signal);
   assert.equal(peak, 2);
   assert.deepEqual(seen, [1, 2]);
+});
+
+test('legacy view links restore the requested location inside the supported tile coverage', () => {
+  const view = parseView('#view=11.28/28.2865/83.921/-32/59');
+  assert.deepEqual(view, { coordinates: [83.921, 28.2865], zoom: 11.28, bearing: -32, pitch: 59 });
+  const [x, y] = tilePoint(view.coordinates, vectorZoom).map(Math.floor);
+  assert.ok(tilesInBounds(bounds, vectorZoom).some(tile => tile.x === x && tile.y === y));
+  const [east, up, south] = orbitOffset(view, 800, 43);
+  assert.ok(east > 0 && up > 0 && south > 0);
+  assert.ok(Math.abs(Math.atan2(Math.hypot(east, south), up) * 180 / Math.PI - 59) < 1e-9);
+  assert.ok(Math.abs(Math.atan2(-east, south) * 180 / Math.PI + 32) < 1e-9);
+});
+
+test('unsupported view links fall back to the opening camera', () => {
+  for (const hash of ['', '#view=11/28.2/', '#view=11/28.2/83.95/NaN', '#view=11/45/83', '#view=11/28.2/83.95/0/90']) {
+    assert.equal(parseView(hash), null);
+  }
+  assert.deepEqual(parseView('#view=14/28.2/83.95'), {
+    coordinates: [83.95, 28.2], zoom: 14, bearing: 0, pitch: 0,
+  });
 });
