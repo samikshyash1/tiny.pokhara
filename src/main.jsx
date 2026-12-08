@@ -55,7 +55,9 @@ function App() {
   const [spatial] = useState(createSpatialIndex);
   const world = useRef({ terrain: null, loaded: new Set() });
   const places = useMemo(() => chunks.flatMap(chunk => chunk.places), [chunks]);
+  const walkStart = traversalStart('Walk', spatial);
   const traversalReady = {
+    Walk: spatial.covered(walkStart.x, walkStart.z),
     Drive: Boolean(traversalStart('Drive', spatial)),
     Sail: Boolean(traversalStart('Sail', spatial)),
   };
@@ -70,6 +72,7 @@ function App() {
   }, []);
   const changeMode = useCallback(value => {
     input.current.clear();
+    if (value !== 'Explore') shareView.current?.();
     setMode(value);
     setSelected(null);
     setDetail(null);
@@ -207,7 +210,7 @@ function App() {
           {retryAvailable && <button type="button" onClick={retry}>Retry</button>}
         </div>
       )}
-      <Explorer places={places} placesLoading={placesLoading} placesIncomplete={placesIncomplete} detail={detail} onSelect={choosePlace} onClose={() => setDetail(null)}
+      <Explorer places={places} placesLoading={placesLoading} placesIncomplete={placesIncomplete} detail={detail} onSelect={choosePlace} onClose={() => { setDetail(null); setSelected(null); }}
         mode={mode} setMode={changeMode} input={input} reset={resetCamera} layers={layers} setLayers={setLayers}
         weather={weather} night={night} setNight={() => setLightOverride(!night)} traversalReady={traversalReady} sceneAvailable={Boolean(terrain)} shareView={shareView} cameraCommand={cameraCommand} />
       <footer className="attribution absolute bottom-0 right-0">

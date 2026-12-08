@@ -1,5 +1,5 @@
 import { Html } from '@react-three/drei';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo } from 'react';
 import { landmarkPlaces } from '../geo/places.js';
 import { project } from '../geo/projection.js';
 import { createLandmark } from './landmarkModels.js';
@@ -10,13 +10,13 @@ export const modeledSites = landmarkPlaces.filter(place => place.radius).map(pla
 function Landmark({ place, terrain, select, near, shadows }) {
   const [x, z] = place.position;
   const geometry = useMemo(() => createLandmark(place.id), [place.id]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     for (const mesh of geometry.children) mesh.castShadow = shadows;
   }, [geometry, shadows]);
   useEffect(() => () => geometry.traverse(object => object.geometry?.dispose()), [geometry]);
   return (
     <group position={[x, terrain.heightAt(x, z), z]}>
-      <primitive object={geometry} onClick={event => { event.stopPropagation(); select(place); }} />
+      <primitive object={geometry} onClick={select && (event => { if (event.delta > 5) return; event.stopPropagation(); select(place); })} />
       {near && <Html position={[0, 34, 0]} center zIndexRange={[8, 0]}>
         <button type="button" className="scene-pin" onClick={() => select(place)}>{place.name}</button>
       </Html>}

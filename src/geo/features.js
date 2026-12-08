@@ -1,4 +1,4 @@
-export function buildingHeight(properties) {
+export function buildingHeight(properties, area = 0) {
   const number = value => {
     const parsed = typeof value === 'string' && /^\s*\d+(?:\.\d+)?\s*m\s*$/i.test(value)
       ? Number.parseFloat(value) : Number(value);
@@ -9,8 +9,16 @@ export function buildingHeight(properties) {
   const renderHeight = number(properties.render_height);
   const levels = number(properties['building:levels']);
   if (mappedHeight > minHeight) return { minHeight, height: mappedHeight, heightSource: 'mapped' };
-  if (renderHeight > minHeight) return { minHeight, height: renderHeight, heightSource: 'tileset' };
   if (levels * 3 > minHeight) return { minHeight, height: levels * 3, heightSource: 'levels' };
+  // Planetiler assigns an untagged default of 5 m. Exact 5 m tags cannot
+  // be distinguished from that default without the original OSM tags.
+  if (renderHeight > minHeight && (renderHeight !== 5 || !area || minHeight > 0)) {
+    return { minHeight, height: renderHeight, heightSource: 'tileset' };
+  }
+  if (area && minHeight === 0) {
+    const floors = area < 30 ? 1 : area < 72 ? 2 : area < 185 ? 3 : area < 420 ? 4 : 3;
+    return { minHeight, height: floors * 3, heightSource: 'footprint' };
+  }
   const fallback = properties.class === 'industrial' ? 5 : 7.5;
   return { minHeight, height: Math.max(minHeight + 2.5, fallback), heightSource: 'estimated' };
 }
@@ -53,4 +61,12 @@ export function bridgeHeightAt(terrain, [[ax, az], [bx, bz]], t) {
   };
   const height = heightAtStation(left);
   return height + (heightAtStation(right) - height) * (station - left);
+}
+
+const roadWidths = {
+  motorway: 16, trunk: 12, primary: 10, secondary: 8, tertiary: 7,
+  minor: 5, service: 3.5, track: 2.8, path: 1.5, runway: 45, taxiway: 18,
+};
+export function roadWidth(road) {
+  return roadWidths[road.subclass] ?? roadWidths[road.kind] ?? 3.5;
 }

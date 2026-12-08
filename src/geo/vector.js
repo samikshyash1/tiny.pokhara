@@ -1,19 +1,19 @@
 import { VectorTile } from '@mapbox/vector-tile';
 import Pbf from 'pbf';
 import polygonClipping from 'polygon-clipping';
-import { lakeSurface } from './water.js';
+import { lakeName, lakeSurface } from './water.js';
 import { bounds, openingFocus, vectorTiles, vectorZoom } from './config.js';
-import { project } from './projection.js';
-import { createSpatialIndex, containsPoint } from './spatial.js';
+import { project, unproject } from './projection.js';
+import { createSpatialIndex } from './spatial.js';
 import { treePositions } from './vegetation.js';
 import { clipSegment, buildingHeight } from './features.js';
 import { fetchTile, loadTiles, tileCorners, tilePoint, tilesInBounds, tileUrl } from './tiles.js';
 
-function polygonRings(geometry, rectangle) {
+function polygonRings(geometry, rectangle, transform = project) {
   const polygons = geometry?.type === 'Polygon' ? [geometry.coordinates]
     : geometry?.type === 'MultiPolygon' ? geometry.coordinates : [];
   return polygons.length ? polygonClipping.intersection(polygons, rectangle)
-    .map(polygon => polygon.map(ring => ring.slice(0, -1).map(project))) : [];
+    .map(polygon => polygon.map(ring => ring.slice(0, -1).map(transform))) : [];
 }
 
 function lineSegments(geometry, rectangle) {
@@ -27,6 +27,10 @@ function lineSegments(geometry, rectangle) {
     }
   }
   return segments;
+}
+
+function segmentKey(points) {
+  return points.map(([x, z]) => `${Math.round(x * 10)},${Math.round(z * 10)}`).sort().join('/');
 }
 
 function readLayer(tile, name, address, chunk, visit) {
@@ -61,34 +65,59 @@ async function readChunk(tile, signal, template) {
 
   readLayer(data, 'building', tile, chunk, (geometry, properties) => {
     if ([true, 1, '1', 'true'].includes(properties.hide_3d)) return;
-    const heights = buildingHeight(properties);
-    for (const rings of polygonRings(geometry, rectangle)) {
+    for (const polygon of polygonRings(geometry, rectangle, point => point)) {
+      const rings = polygon.map(ring => ring.map(project));
+      const cutEdges = [];
+      const [firstX, firstZ] = rings[0][0];
+      let twiceArea = 0;
+      for (let i = 0; i < polygon[0].length; i++) {
+        const next = (i + 1) % polygon[0].length;
+        const [a, b] = [polygon[0][i], polygon[0][next]];
+        if ([west, east].some(edge => a[0] === edge && b[0] === edge)
+          || [south, north].some(edge => a[1] === edge && b[1] === edge)) {
+          cutEdges.push([rings[0][i], rings[0][next]]);
+        }
+        const [x, z] = rings[0][i];
+        const [nx, nz] = rings[0][next];
+        twiceArea += (x - firstX) * (nz - firstZ) - (z - firstZ) * (nx - firstX);
+      }
       chunk.buildings.push({
-        rings, ...heights, name: properties.name ?? properties['name:en'],
-        colour: properties.colour,
+        rings, cutEdges, ...buildingHeight(properties, cutEdges.length ? 0 : Math.abs(twiceArea) / 2),
+        name: properties['name:en'] ?? properties.name, colour: properties.colour,
       });
     }
   });
   readLayer(data, 'transportation', tile, chunk, (geometry, properties) => {
     if (properties.brunnel === 'tunnel' || ['rail', 'transit', 'ferry', 'aerialway'].includes(properties.class)) return;
     for (const points of lineSegments(geometry, [west, south, east, north])) {
-      chunk.roads.push({ points, kind: properties.class, bridge: properties.brunnel === 'bridge' });
+      chunk.roads.push({ points, kind: properties.class, subclass: properties.subclass, name: properties['name:en'] ?? properties.name, bridge: properties.brunnel === 'bridge' });
     }
   });
+  const namedRoads = new Map();
+  readLayer(data, 'transportation_name', tile, chunk, (geometry, properties) => {
+    const name = properties['name:en'] ?? properties.name_en ?? properties.name;
+    const segments = name && lineSegments(geometry, [west, south, east, north]);
+    if (segments?.length) {
+      for (const segment of segments) namedRoads.set(segmentKey(segment), name);
+      const [a, b] = segments[Math.floor(segments.length / 2)];
+      chunk.places.push({ name, category: 'Road', coordinates: unproject((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) });
+    }
+  });
+  if (namedRoads.size) for (const road of chunk.roads) road.name ??= namedRoads.get(segmentKey(road.points));
   readLayer(data, 'water', tile, chunk, (geometry, properties) => {
     if (properties.brunnel === 'tunnel') return;
     const level = lakeSurface(properties);
     for (const rings of polygonRings(geometry, rectangle)) {
-      chunk.water.push({ rings, river: properties.class === 'river', level });
+      chunk.water.push({ rings, river: properties.class === 'river', level, name: lakeName(properties), kind: properties.class });
     }
   });
   readLayer(data, 'waterway', tile, chunk, (geometry, properties) => {
     if (properties.brunnel === 'tunnel') return;
     for (const points of lineSegments(geometry, [west, south, east, north])) {
-      chunk.rivers.push({ points, kind: properties.class });
+      chunk.rivers.push({ points, kind: properties.class, name: properties['name:en'] ?? properties.name_en ?? properties.name });
     }
   });
-  for (const layer of ['poi', 'aerodrome_label', 'park']) {
+  for (const layer of ['poi', 'place', 'aerodrome_label', 'park']) {
     readLayer(data, layer, tile, chunk, (geometry, properties) => {
       const name = properties['name:en'] ?? properties.name_en ?? properties.name;
       if (typeof name !== 'string' || !name.trim() || geometry?.type !== 'Point') return;
@@ -111,8 +140,7 @@ async function readChunk(tile, signal, template) {
   });
   const spatial = createSpatialIndex([chunk]);
   chunk.buildings = chunk.buildings.filter(({ rings }) => {
-    const lake = spatial.waterAt(...rings[0][0]);
-    return !lake || lake.river || !rings[0].every(([px, pz]) => containsPoint(lake.rings, px, pz));
+    return rings[0].length >= 3;
   });
   chunk.trees = treePositions(woods, spatial, [west, south, east, north], chunk.airfield, chunk.airfieldLines);
   return chunk;

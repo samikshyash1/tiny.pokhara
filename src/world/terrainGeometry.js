@@ -36,3 +36,52 @@ export function terrainGeometry({ minX, minZ, dx, dz, columns, rows, heights }) 
   geometry.computeVertexNormals();
   return geometry;
 }
+
+// Traverse only cells crossed in X/Z. The triangle order matches terrainGeometry.
+export function terrainHit(terrain, ray, near, far, scratch) {
+  const { minX, minZ, maxX, maxZ, columns, rows, dx, dz, heights } = terrain;
+  const { origin, direction } = ray;
+  let enter = near, exit = far;
+  for (const [o, d, low, high] of [[origin.x, direction.x, minX, maxX], [origin.z, direction.z, minZ, maxZ]]) {
+    if (!d) {
+      if (o < low || o > high) return null;
+      continue;
+    }
+    const first = (low - o) / d, second = (high - o) / d;
+    enter = Math.max(enter, Math.min(first, second));
+    exit = Math.min(exit, Math.max(first, second));
+  }
+  if (enter > exit) return null;
+
+  const col = (x) => Math.max(0, Math.min(columns - 1, Math.floor((x - minX) / dx)));
+  const row = (z) => Math.max(0, Math.min(rows - 1, Math.floor((z - minZ) / dz)));
+  const [a, b, c, d, hit, other] = scratch;
+  let i = col(origin.x + direction.x * enter);
+  let j = row(origin.z + direction.z * enter);
+  const sx = Math.sign(direction.x), sz = Math.sign(direction.z);
+  while (i >= 0 && i < columns && j >= 0 && j < rows && enter <= exit) {
+    const x = minX + i * dx, z = minZ + j * dz;
+    const above = j * (columns + 1) + i, below = above + columns + 1;
+    a.set(x, heights[above], z);
+    b.set(x, heights[below], z + dz);
+    c.set(x + dx, heights[above + 1], z);
+    d.set(x + dx, heights[below + 1], z + dz);
+    const first = ray.intersectTriangle(a, b, c, true, hit);
+    const second = ray.intersectTriangle(c, b, d, true, other);
+    const candidate = first && second
+      ? (first.distanceToSquared(origin) <= second.distanceToSquared(origin) ? first : second)
+      : first ?? second;
+    if (candidate) {
+      const distance = candidate.distanceTo(origin);
+      if (distance >= near && distance <= far) return { distance, point: candidate.clone() };
+    }
+
+    const tx = sx ? (x + (sx > 0 ? dx : 0) - origin.x) / direction.x : Infinity;
+    const tz = sz ? (z + (sz > 0 ? dz : 0) - origin.z) / direction.z : Infinity;
+    if (!sx && !sz) break;
+    if (tx <= tz) i += sx;
+    if (tz <= tx) j += sz;
+    enter = Math.min(tx, tz);
+  }
+  return null;
+}

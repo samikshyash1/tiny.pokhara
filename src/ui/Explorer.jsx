@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { landmarkPlaces } from '../geo/places.js';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { searchPlaces } from '../geo/search.js';
 import { condition } from '../weather.js';
 
 const modes = ['Explore', 'Walk', 'Drive', 'Sail', 'Fly'];
@@ -14,25 +14,23 @@ const categories = {
   Shopping: /shop|mall|supermarket|marketplace|grocery/i,
 };
 
+const placeKey = place => place.id ?? `${place.name}:${place.coordinates.map(value => value.toFixed(4)).join(',')}`;
+
 function Search({ places, placesLoading, placesIncomplete, onSelect }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [open, setOpen] = useState(false);
-  const results = useMemo(() => {
-    if (!open) return [];
-    const normalized = query.trim().toLowerCase();
-    const candidates = normalized || category ? [...landmarkPlaces, ...places] : landmarkPlaces;
-    const seen = new Set();
-    const matches = [];
-    for (const place of candidates) {
-      const label = place.name.toLowerCase();
-      const key = `${label}:${place.coordinates.map(value => value.toFixed(3)).join(',')}`;
-      if (!label.includes(normalized) || category && !categories[category].test(place.category) || seen.has(key)) continue;
-      seen.add(key);
-      matches.push(place);
-      if (matches.length === 18) break;
+  const panel = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    function dismiss(event) {
+      if (!panel.current?.contains(event.target)) setOpen(false);
     }
-    return matches;
+    window.addEventListener('pointerdown', dismiss);
+    return () => window.removeEventListener('pointerdown', dismiss);
+  }, [open]);
+  const results = useMemo(() => {
+    return open ? searchPlaces(places, query, categories[category]) : [];
   }, [places, query, category, open]);
 
   function choose(place) {
@@ -42,7 +40,7 @@ function Search({ places, placesLoading, placesIncomplete, onSelect }) {
   }
 
   return (
-    <div className="place-search">
+    <div className="place-search" ref={panel}>
       <form onSubmit={event => { event.preventDefault(); if (results[0]) choose(results[0]); }}>
         <input type="search" aria-label="Search places" placeholder="Search Pokhara" value={query}
           onFocus={() => setOpen(true)} onChange={event => { setQuery(event.target.value); setOpen(true); }}
@@ -53,10 +51,7 @@ function Search({ places, placesLoading, placesIncomplete, onSelect }) {
           {Object.keys(categories).map(name => <option key={name}>{name}</option>)}
         </select>
       </form>
-      {!open && <button type="button" className="landmark-shortcut" onClick={() => {
-        setCategory('');
-        setOpen(true);
-      }}>Browse landmarks</button>}
+
       {open && (
         <div className="results">
           <button type="button" onClick={() => setOpen(false)}>Close results</button>
@@ -74,6 +69,60 @@ function Search({ places, placesLoading, placesIncomplete, onSelect }) {
 export function Explorer({ places, placesLoading, placesIncomplete, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, night, setNight, traversalReady, sceneAvailable, shareView, cameraCommand }) {
   const [controlMessage, setControlMessage] = useState('');
   const [sharedUrl, setSharedUrl] = useState('');
+  const [favorites, setFavorites] = useState(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem('tiny-pokhara-favorites') ?? '[]');
+      return Array.isArray(saved) ? saved.filter(place => place?.name && Array.isArray(place.coordinates)) : [];
+    } catch { return []; }
+  });
+  const [sound, setSound] = useState(false);
+  const audio = useRef(null);
+  const favorite = detail && favorites.some(place => placeKey(place) === placeKey(detail));
+
+  useEffect(() => {
+    try { window.localStorage.setItem('tiny-pokhara-favorites', JSON.stringify(favorites)); } catch { /* Private storage can be unavailable. */ }
+  }, [favorites]);
+  useEffect(() => () => { audio.current?.close().catch(() => {}); }, []);
+
+  function closeOtherOptions(event) {
+    if (!event.currentTarget.open) return;
+    for (const sibling of event.currentTarget.parentElement.querySelectorAll('details[open]')) {
+      if (sibling !== event.currentTarget) sibling.open = false;
+    }
+  }
+
+  function toggleFavorite() {
+    setFavorites(previous => favorite ? previous.filter(place => placeKey(place) !== placeKey(detail)) : [...previous, detail]);
+  }
+
+  async function toggleSound() {
+    try {
+      if (!audio.current) {
+        const context = new window.AudioContext();
+        audio.current = context;
+        const buffer = context.createBuffer(1, context.sampleRate * 4, context.sampleRate);
+        const samples = buffer.getChannelData(0);
+        let last = 0;
+        for (let i = 0; i < samples.length; i++) {
+          last = (last + (Math.random() * 2 - 1) * .035) / 1.04;
+          const fade = Math.min(1, i / 3000, (samples.length - i - 1) / 3000);
+          samples[i] = last * fade;
+        }
+        const wind = context.createBufferSource();
+        const gain = context.createGain();
+        gain.gain.value = .28;
+        wind.buffer = buffer;
+        wind.loop = true;
+        wind.connect(gain).connect(context.destination);
+        wind.start();
+      }
+      if (sound) await audio.current.suspend();
+      else await audio.current.resume();
+      setSound(!sound);
+    } catch {
+      setControlMessage('Sound is unavailable in this browser.');
+    }
+  }
 
   async function copyView() {
     shareView.current?.();
@@ -118,10 +167,19 @@ export function Explorer({ places, placesLoading, placesIncomplete, detail, onSe
         <small>{detail.category.replaceAll('_', ' ')}</small>
         <h2>{detail.name}</h2>
         {detail.description && <p>{detail.description}</p>}
-        <p>{detail.coordinates[1].toFixed(5)}° N, {detail.coordinates[0].toFixed(5)}° E</p>
+        {detail.image && <figure key={detail.image.url}>
+          <img src={detail.image.url} alt={detail.name} loading="lazy"
+            onError={event => { event.currentTarget.hidden = true; }} />
+          <figcaption><a href={detail.image.source} target="_blank" rel="noreferrer">{detail.image.author} · CC BY-SA 4.0</a></figcaption>
+        </figure>}
+        <p className="coordinates">{detail.coordinates[1].toFixed(5)}° N, {detail.coordinates[0].toFixed(5)}° E</p>
         {Number.isFinite(detail.height) && <p>{detail.heightSource === 'mapped' ? 'Mapped height'
           : detail.heightSource === 'tileset' ? 'Rendered height from map tiles'
-            : detail.heightSource === 'levels' ? 'Height estimated from floor count' : 'Estimated height'} · {detail.height.toFixed(1)} m</p>}
+            : detail.heightSource === 'levels' ? 'Height estimated from floor count'
+              : detail.heightSource === 'footprint' ? 'Height estimated from footprint' : 'Estimated height'} · {detail.height.toFixed(1)} m</p>}
+        <button type="button" className="save-place" aria-pressed={Boolean(favorite)} onClick={toggleFavorite}>
+          {favorite ? '★ Saved' : '☆ Save place'}
+        </button>
         {detail.source && <a href={detail.source} target="_blank" rel="noreferrer">Place information</a>}
         <a href={`https://www.openstreetmap.org/?mlat=${detail.coordinates[1]}&mlon=${detail.coordinates[0]}#map=18/${detail.coordinates[1]}/${detail.coordinates[0]}`}
           target="_blank" rel="noreferrer">OpenStreetMap</a>
@@ -134,13 +192,25 @@ export function Explorer({ places, placesLoading, placesIncomplete, detail, onSe
         <button type="button" aria-label="Zoom in" onClick={() => cameraCommand.current?.('in')}>+</button>
         <button type="button" aria-label="Zoom out" onClick={() => cameraCommand.current?.('out')}>−</button>
         <button type="button" aria-label="Orient north" onClick={() => cameraCommand.current?.('north')}>N</button>
+        <button type="button" aria-label="Reset camera" onClick={reset}>↺</button>
       </nav>}
-      {sceneAvailable && <div className="world-options">
+      <div className="world-options">
         {weather && <a className="weather" href="https://open-meteo.com/" title={`Open-Meteo · ${weather.time} Nepal time`}>
           {Math.round(weather.temperature_2m)}°C · {condition(weather.weather_code)}
         </a>}
-        <details>
-          <summary>View controls</summary>
+        <details className="favorites" onToggle={closeOtherOptions}>
+          <summary aria-label="Saved places" title="Saved places">☆</summary>
+          <div className="option-panel">
+            {favorites.length ? favorites.map(place => <button type="button" key={placeKey(place)} onClick={event => {
+              onSelect(place);
+              event.currentTarget.closest('details').open = false;
+            }}>{place.name}</button>) : <p>No saved places yet.</p>}
+          </div>
+        </details>
+        <button className="sound" type="button" aria-pressed={sound} onClick={toggleSound}>{sound ? 'Sound on' : 'Sound off'}</button>
+        {sceneAvailable && <details onToggle={closeOtherOptions}>
+          <summary>View</summary>
+          <div className="option-panel">
           <button type="button" onClick={reset}>Reset view</button>
           <button type="button" aria-pressed={night} onClick={setNight}>Night</button>
           <button type="button" disabled={mode !== 'Explore'} onClick={copyView}>Copy view link</button>
@@ -154,15 +224,17 @@ export function Explorer({ places, placesLoading, placesIncomplete, detail, onSe
               setLayers(previous => ({ ...previous, [key]: checked }));
             }} /> {key === 'activity' ? 'Animate clouds and water' : key[0].toUpperCase() + key.slice(1)}
           </label>)}
-        </details>
-      </div>}
+          </div>
+        </details>}
+      </div>
       {mode !== 'Explore' && <>
-        <p className="mode-hint">W/S move · A/D steer{mode === 'Fly' ? ' · Q/E descend or climb' : ''}</p>
+        <p className="mode-hint">{mode === 'Walk' ? 'WASD move · Click the map to look' : mode === 'Fly' ? 'WASD move · Q/E altitude · Shift boost · Click to look' : mode === 'Drive' ? 'W/S accelerate or reverse · A/D steer · Space brake' : 'W/S move · A/D steer'}</p>
         <div className="movement" aria-label="Touch movement controls">
           <button type="button" aria-label="Steer left" {...hold('KeyA')}>◀</button>
           <button type="button" aria-label="Move forward" {...hold('KeyW')}>▲</button>
           <button type="button" aria-label="Move back" {...hold('KeyS')}>▼</button>
           <button type="button" aria-label="Steer right" {...hold('KeyD')}>▶</button>
+          {mode === 'Drive' && <button type="button" {...hold('Space')}>Brake</button>}
           {mode === 'Fly' && <>
             <button type="button" {...hold('KeyQ')}>Descend</button>
             <button type="button" {...hold('KeyE')}>Climb</button>

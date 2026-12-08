@@ -43,6 +43,7 @@ function roof(group, y, size, height, color = 'tile') {
 }
 
 function talBarahi(group) {
+  // Architectural interpretation of the tiered shrine and carved woodwork.
   box(group, 'stone', 0, 0.25, 0, 11, 0.5, 11);
   box(group, 'brick', 0, 2.1, 0, 6.4, 3.2, 6.4);
   box(group, 'dark', 0, 1.85, 3.23, 1.5, 2.7, 0.12);
@@ -55,6 +56,19 @@ function talBarahi(group) {
   }
   for (let step = 0; step < 3; step++) {
     box(group, 'stone', 0, 0.14 + step * 0.13, 5.7 - step * 0.26, 2.75, 0.28, 0.6);
+  }
+  for (let face = 0; face < 4; face++) {
+    const facade = new THREE.Group();
+    facade.rotation.y = face * Math.PI / 2;
+    group.add(facade);
+    box(facade, 'wood', 0, 3.45, 3.24, 6.35, .24, .17);
+    for (const offset of [-2.5, -1.25, 1.25, 2.5]) {
+      box(facade, 'wood', offset, 3.38, 3.59, .16, 1.02, .19).rotation.x = Math.PI / 4;
+    }
+    for (const offset of [-.24, 0, .24]) {
+      box(facade, 'wood', offset, 5.58, 1.89, .075, .6, .12);
+    }
+    box(facade, 'wood', 0, 5.28, 1.89, .69, .12, .17);
   }
   roof(group, 3.7, 8.6, 2.1);
   box(group, 'brick', 0, 5.55, 0, 3.7, 1.6, 3.7);

@@ -1,3 +1,7 @@
+import { vectorZoom } from './config.js';
+import { unproject } from './projection.js';
+import { tilePoint } from './tiles.js';
+
 const cellSize = 90;
 const cell = value => Math.floor(value / cellSize);
 
@@ -17,6 +21,7 @@ export function containsPoint(rings, x, z) {
 export function createSpatialIndex(chunks = []) {
   const indexed = new Set();
   const cells = new Map();
+  const loadedTiles = new Set();
   function insert(type, feature, points, padding = 0) {
     let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
     for (const [x, z] of points) {
@@ -34,17 +39,36 @@ export function createSpatialIndex(chunks = []) {
   function addChunk(chunk) {
     if (indexed.has(chunk)) return;
     indexed.add(chunk);
+    if (chunk.id) loadedTiles.add(chunk.id);
     for (const road of chunk.roads) {
       insert('roads', road, road.points, 70);
     }
-    for (const building of chunk.buildings) insert('buildings', building, building.rings[0]);
+    for (const building of chunk.buildings) insert('buildings', building, building.rings[0], 3);
     for (const water of chunk.water) insert('water', water, water.rings[0]);
   }
   for (const chunk of chunks) addChunk(chunk);
   const at = (x, z) => cells.get(`${cell(x)}:${cell(z)}`);
   return {
     addChunk,
+    covered(x, z) {
+      const [column, row] = tilePoint(unproject(x, z), vectorZoom);
+      return loadedTiles.has(`${vectorZoom}/${Math.floor(column)}/${Math.floor(row)}`);
+    },
     buildingAt: (x, z) => at(x, z)?.buildings.find(({ rings }) => containsPoint(rings, x, z)),
+    blocksBuilding(x, z, radius, clearance) {
+      const squared = radius * radius;
+      return (at(x, z)?.buildings ?? []).some(({ rings, minHeight }) => {
+        if (minHeight >= clearance) return false;
+        if (containsPoint(rings, x, z)) return true;
+        return rings.some(ring => ring.some(([ax, az], i) => {
+          const [bx, bz] = ring[(i + 1) % ring.length];
+          const dx = bx - ax, dz = bz - az;
+          const length = dx * dx + dz * dz;
+          const t = length ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / length)) : 0;
+          return (x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2 < squared;
+        }));
+      });
+    },
     waterAt: (x, z) => at(x, z)?.water.find(({ rings }) => containsPoint(rings, x, z)),
     nearestRoad(x, z, radius = 70, includePaths = false) {
       let result;

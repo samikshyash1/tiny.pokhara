@@ -2,7 +2,7 @@ import {
   BufferGeometry, Color, Float32BufferAttribute, Path, Shape, ShapeGeometry, ShapeUtils, Vector2,
 } from 'three';
 import { waterSurfaceAt } from '../geo/water.js';
-import { bridgeHeightAt, ribbonSteps } from '../geo/features.js';
+import { bridgeHeightAt, ribbonSteps, roadWidth } from '../geo/features.js';
 
 function shapeFor(rings) {
   const trace = (path, ring) => {
@@ -34,6 +34,7 @@ export function buildingGeometry(buildings, terrain) {
   const positions = [];
   const colors = [];
   const uv = [];
+  const featureEnds = [];
 
   function vertex([x, z], y, color, u = 0.02, v = 0.02) {
     positions.push(x, y, z);
@@ -41,7 +42,8 @@ export function buildingGeometry(buildings, terrain) {
     uv.push(u, v);
   }
 
-  for (const { rings, height, minHeight, colour } of buildings) {
+  for (const building of buildings) {
+    const { rings, height, minHeight, colour, cutEdges = [] } = building;
     const [x, z] = rings[0][0];
     const hash = (Math.imul(Math.round(x), 73856093) ^ Math.imul(Math.round(z), 19349663)) >>> 0;
     const palette = hash % wallColors.length;
@@ -50,9 +52,9 @@ export function buildingGeometry(buildings, terrain) {
     const wall = mappedColour ? new Color(colour) : wallColors[palette];
     const base = mappedColour ? wall.clone().multiplyScalar(.83) : baseColors[palette];
     const roof = roofColors[hash % roofColors.length];
-    let grade = Infinity;
-    for (const [px, pz] of rings[0]) grade = Math.min(grade, terrain.heightAt(px, pz));
-    const bottom = grade + minHeight - 0.6;
+    let grade = -Infinity;
+    for (const [px, pz] of rings[0]) grade = Math.max(grade, terrain.heightAt(px, pz));
+    const bottom = grade + minHeight;
     const top = grade + height;
     const levels = height - minHeight >= 2.6 ? Math.max(1, Math.round((height - minHeight) / 3.2)) : 0;
     const contours = rings.map((ring, index) => {
@@ -70,7 +72,7 @@ export function buildingGeometry(buildings, terrain) {
     const rectangular = size.length === 4 && Math.min(...size) > 4 && Math.max(...size) < 35
       && Math.abs(size[0] - size[2]) < .4 && Math.abs(size[1] - size[3]) < .4
       && Math.abs(Math.hypot(points[2][0] - points[0][0], points[2][1] - points[0][1]) - Math.hypot(size[0], size[1])) < .4;
-    if (rectangular && minHeight === 0 && hash % 4 === 0 && height > 4) {
+    if (rectangular && !cutEdges.length && minHeight === 0 && hash % 4 === 0 && height > 4) {
       const index = size[0] >= size[1] ? 0 : 1;
       const [a, b, c, d] = [0, 1, 2, 3].map(i => points[(index + i) % 4]);
       const left = [(a[0] + d[0]) / 2, (a[1] + d[1]) / 2];
@@ -95,8 +97,24 @@ export function buildingGeometry(buildings, terrain) {
         const a = points[start + i];
         const b = points[start + (i + 1) % contour.length];
         const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        if (length < 0.01) continue;
-        const bays = levels && length >= 2.2 ? Math.max(1, Math.round(length / 3.1)) : 0;
+        if (length < 0.01 || cutEdges.some(([p, q]) =>
+          (p[0] === a[0] && p[1] === a[1] && q[0] === b[0] && q[1] === b[1])
+          || (q[0] === a[0] && q[1] === a[1] && p[0] === b[0] && p[1] === b[1]))) continue;
+        if (minHeight === 0) {
+          const steps = Math.ceil(length / 6);
+          let previous = a;
+          let ground = terrain.heightAt(...a) - .35;
+          for (let step = 1; step <= steps; step++) {
+            const t = step / steps;
+            const next = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+            const nextGround = terrain.heightAt(...next) - .35;
+            vertex(previous, ground, base); vertex(next, nextGround, base); vertex(previous, bottom, base);
+            vertex(previous, bottom, base); vertex(next, nextGround, base); vertex(next, bottom, base);
+            previous = next;
+            ground = nextGround;
+          }
+        }
+        const bays = levels && length >= 2.2 ? Math.max(1, Math.round(length / (2.35 + (hash % 5) * .45))) : 0;
         const u = bays || 0.02;
         const v = bays ? levels : 0.02;
         vertex(a, bottom, base, 0.02, 0.02);
@@ -108,42 +126,55 @@ export function buildingGeometry(buildings, terrain) {
       }
       start += contour.length;
     }
+    featureEnds.push(positions.length / 9);
   }
   const geometry = positionsGeometry(positions);
   if (geometry) {
+    geometry.userData.featureEnds = featureEnds;
     geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
     geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   }
   return geometry;
 }
 
-const roadWidths = {
-  motorway: 16, trunk: 12, primary: 10, secondary: 8, tertiary: 7,
-  minor: 5, service: 3.5, track: 2.8, path: 1.5, runway: 45, taxiway: 18,
-};
+const roadColors = Object.fromEntries(Object.entries({
+  motorway: '#777575', trunk: '#777575', primary: '#827e77', secondary: '#928981',
+  tertiary: '#a69d90', minor: '#bbb09f', service: '#b0a18e', track: '#a99579',
+  path: '#d3c3a2', bridge: '#a09b91', runway: '#696d69', taxiway: '#717672', default: '#b5aa9b',
+}).map(([key, value]) => [key, new Color(value)]));
+
 const riverWidths = { river: 5, canal: 3.5, stream: 2, drain: 1 };
 
 export function ribbonGeometry(features, terrain, water = false) {
   const vertices = [];
   const joins = new Map();
-  function addEnd(x, z, dx, dz, width, kind) {
-    const key = `${x}:${z}:${kind}`;
+  const colorValues = [];
+  const featureEnds = [];
+  const featureIndices = [];
+  function addColors(count, kind, bridge) {
+    if (water) return;
+    const color = roadColors[bridge ? 'bridge' : kind] ?? roadColors.default;
+    for (let i = 0; i < count; i++) colorValues.push(color.r, color.g, color.b);
+  }
+  function addEnd(x, z, dx, dz, width, kind, index) {
+    const key = `${Math.round(x * 1000)}:${Math.round(z * 1000)}:${kind}`;
     const ends = joins.get(key) ?? [];
-    ends.push({ x, z, dx, dz, width });
+    ends.push({ x, z, dx, dz, width, kind, index });
     joins.set(key, ends);
   }
-  for (const { points, kind, bridge } of features) {
+  for (const [index, feature] of features.entries()) {
+    const { points, kind, bridge } = feature;
     const [[ax, az], [bx, bz]] = points;
     const dx = bx - ax;
     const dz = bz - az;
     const length = Math.hypot(dx, dz);
     if (length < 0.01) continue;
-    const width = (water ? riverWidths[kind] ?? 1.2 : roadWidths[kind] ?? 3.5) / 2;
+    const width = (water ? riverWidths[kind] ?? 1.2 : roadWidth(feature)) / 2;
     const ox = -dz / length * width;
     const oz = dx / length * width;
     if (!water && !bridge) {
-      addEnd(ax, az, dx / length, dz / length, width, kind);
-      addEnd(bx, bz, -dx / length, -dz / length, width, kind);
+      addEnd(ax, az, dx / length, dz / length, width, kind, index);
+      addEnd(bx, bz, -dx / length, -dz / length, width, kind, index);
     }
     const steps = ribbonSteps(length);
     const point = (t, side) => {
@@ -158,9 +189,12 @@ export function ribbonGeometry(features, terrain, water = false) {
       const nextLeft = point(step / steps, 1);
       const nextRight = point(step / steps, -1);
       vertices.push(...left, ...nextLeft, ...right, ...right, ...nextLeft, ...nextRight);
+      addColors(6, kind, bridge);
       left = nextLeft;
       right = nextRight;
     }
+    featureEnds.push(vertices.length / 9);
+    featureIndices.push(index);
   }
   for (const ends of joins.values()) {
     if (ends.length !== 2) continue;
@@ -176,12 +210,22 @@ export function ribbonGeometry(features, terrain, water = false) {
     const first = point(ax, az);
     const second = point(bx, bz);
     vertices.push(...point(a.x, a.z), ...(side > 0 ? first : second), ...(side > 0 ? second : first));
+    addColors(3, a.kind, false);
+    featureEnds.push(vertices.length / 9);
+    featureIndices.push(a.index);
   }
-  return positionsGeometry(vertices);
+  const geometry = positionsGeometry(vertices);
+  if (geometry) {
+    geometry.userData.featureEnds = featureEnds;
+    geometry.userData.featureIndices = featureIndices;
+    if (!water) geometry.setAttribute('color', new Float32BufferAttribute(colorValues, 3));
+  }
+  return geometry;
 }
 
 export function surfaceGeometry(polygons, terrain, { lift, spacing, water = false }) {
   const vertices = [];
+  const featureEnds = [];
   for (const polygon of polygons) {
     const { rings, level } = polygon;
     const geometry = new ShapeGeometry(shapeFor(rings));
@@ -215,9 +259,11 @@ export function surfaceGeometry(polygons, terrain, { lift, spacing, water = fals
       }
     }
     geometry.dispose();
+    featureEnds.push(vertices.length / 9);
   }
   const geometry = positionsGeometry(vertices);
   if (geometry) {
+    geometry.userData.featureEnds = featureEnds;
     const uv = new Float32Array(vertices.length / 3 * 2);
     for (let i = 0; i < vertices.length / 3; i++) {
       uv[i * 2] = vertices[i * 3] / 85;
@@ -226,4 +272,17 @@ export function surfaceGeometry(polygons, terrain, { lift, spacing, water = fals
     geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   }
   return geometry;
+}
+
+export function featureAtFace(geometry, features, faceIndex) {
+  if (!Number.isInteger(faceIndex) || faceIndex < 0) return undefined;
+  const ends = geometry.userData.featureEnds;
+  let low = 0;
+  let high = ends.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (faceIndex < ends[middle]) high = middle;
+    else low = middle + 1;
+  }
+  return features[geometry.userData.featureIndices ? geometry.userData.featureIndices[low] : low];
 }

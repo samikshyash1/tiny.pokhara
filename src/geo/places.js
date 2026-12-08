@@ -5,8 +5,10 @@ const lakes = 'https://ntb.gov.np/phewa-%26-cluster-of-9-lakes';
 
 export const landmarks = [
   ['lakeside', 'Lakeside Road', 'Waterfront', openingFocus, 'Baidam runs along the eastern shore of Phewa Lake.', lakes],
+  ['hallan', 'Hallan Chowk Camping Ground', 'Park', [83.95725, 28.21491], 'The mapped camping ground near Hallan Chowk in Lakeside.', 'https://www.openstreetmap.org/way/403057266'],
+  ['damside', 'Damside', 'Neighborhood', [83.96944, 28.19861], 'The Damside neighborhood near the southeastern end of Phewa Lake.', 'https://openjicareport.jica.go.jp/pdf/12264529_02.pdf#page=150'],
   ['phewa', 'Phewa Lake', 'Lake', [83.9387, 28.213], 'Pokhara’s best-known lake, with the island shrine of Tal Barahi near Lakeside.', lakes],
-  ['talBarahi', 'Tal Barahi Temple', 'Temple', [83.9536, 28.2075], 'A two-storey shrine dedicated to Ajima, reached by boat from Lakeside.', 'https://ntb.gov.np/en/taal-barahi--kaski', 11],
+  ['talBarahi', 'Tal Barahi Temple', 'Temple', [83.9536, 28.2075], 'A tiered pagoda shrine dedicated to Ajima, reached by boat from Lakeside. The photo shows the temple before reconstruction.', 'https://ntb.gov.np/en/taal-barahi--kaski', 11],
   ['pagoda', 'World Peace Pagoda', 'Buddhist stupa', [83.94487, 28.20115], 'The white stupa above the lake has four Buddha images facing the cardinal directions.', 'https://ntb.gov.np/world-peace-pagoda', 21],
   ['bindhyabasini', 'Bindhyabasini Temple', 'Temple', [83.9842, 28.2378], 'A white hilltop shrine above Pokhara’s Old Bazaar.', tourism, 11],
   ['pumdikot', 'Pumdikot Shiva Statue', 'Monument', [83.929879, 28.199638], 'A 51-foot seated Shiva figure rises above a white domed pedestal.', tourism, 22],
@@ -18,7 +20,30 @@ export const landmarks = [
   ['mahendra', 'Mahendra Cave', 'Cave', [83.979361, 28.272111], 'A limestone cave in Batulechaur. The marker identifies the vicinity of the entrance.', 'https://tuhat.helsinki.fi/ws/files/96550092/Bats_batsofNepalFieldguide_Acharyaetal.2010.pdf'],
   ['setiGorge', 'Seti River Gorge', 'Gorge', [83.98902, 28.24544], 'The marker is at K.I. Singh Bridge, one of the city’s viewpoints over the narrow Seti gorge.', 'https://trade.ntb.gov.np/wp-content/uploads/2023/04/paradise-pokhara-booklet-2020.pdf#page=19'],
   ['mountainMuseum', 'International Mountain Museum', 'Museum', [83.98106, 28.18931], 'The museum in Ratopairo documents Himalayan mountaineering and mountain communities.', 'https://trade.ntb.gov.np/tourist-destination/pokhara'],
+  ['domesticAirport', 'Pokhara Domestic Airport', 'Airport', [83.9812, 28.20062], 'The domestic aerodrome at the older Pokhara airport site.', 'https://e-aip.caanepal.gov.np/_uploads/_pdf/049215eb30ce9620f880d6d113a0449c.pdf#page=10'],
   ['airport', 'Pokhara International Airport', 'Airport', [84.014894, 28.183803], 'Pokhara’s international aerodrome. The marker indicates the published airport reference point.', 'https://e-aip.caanepal.gov.np/_uploads/_pdf/37c05275a077384366cf94dba88b4f79.pdf'],
 ];
-export const landmarkPlaces = landmarks.map(([id, name, category, coordinates, description, source, radius]) =>
-  ({ id, name, category, coordinates, description, source, radius }));
+const aliases = {
+  hallan: ['Hallan Chok', 'Camping Chowk'],
+  damside: ['Dam Side'],
+  phewa: ['Fewa Lake', 'Phewa Tal', 'फेवा ताल'],
+  talBarahi: ['Taal Barahi', 'तालबाराही'],
+  pagoda: ['Shanti Stupa', 'शान्ति स्तूप'],
+  davisFalls: ['Devis Falls', 'Devi’s Falls', 'Patale Chhango', 'पाताले छाँगो'],
+  airport: ['Pokhara Airport', 'PIA', 'VNPR'],
+  domesticAirport: ['Pokhara Airport', 'VNPK'],
+  sarangkot: ['Sarankot', 'सराङकोट'],
+};
+
+const photos = {
+  talBarahi: ['a/a0/Barahi_mandir_Pokhara.jpg/250px-Barahi_mandir_Pokhara.jpg', 'Barahi_mandir_Pokhara.jpg', 'Bibek Raj Pandeya'],
+  pagoda: ['2/25/World_peace_pagoda_pokhara.jpg/330px-World_peace_pagoda_pokhara.jpg', 'World_peace_pagoda_pokhara.jpg', 'Maxcady007'],
+  bindhyabasini: ['7/75/Bindhyabasini_Pokhara.jpg/330px-Bindhyabasini_Pokhara.jpg', 'Bindhyabasini_Pokhara.jpg', 'Elina Parajuli'],
+};
+
+export const landmarkPlaces = landmarks.map(([id, name, category, coordinates, description, source, radius]) => {
+  const photo = photos[id];
+  return { id, name, category, coordinates, description, source, radius, aliases: aliases[id],
+    image: photo && { url: `https://upload.wikimedia.org/wikipedia/commons/thumb/${photo[0]}`,
+      source: `https://commons.wikimedia.org/wiki/File:${photo[1]}`, author: photo[2] } };
+});

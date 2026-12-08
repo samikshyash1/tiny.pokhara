@@ -1,12 +1,12 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import { Vector3 } from 'three';
-import { bridgeHeightAt } from '../geo/features.js';
-import { waterSurfaceAt } from '../geo/water.js';
+import { advanceMovement, movementHeight } from '../geo/movement.js';
+import { parseView } from '../geo/view.js';
+import { project } from '../geo/projection.js';
 import { traversalStart } from '../geo/traversal.js';
 
-const speeds = { Walk: 5.5, Drive: 32, Sail: 15, Fly: 84 };
-const keys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'KeyQ', 'KeyE']);
+const keys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'KeyQ', 'KeyE', 'Space', 'ShiftLeft', 'ShiftRight']);
 
 function Transport({ mode }) {
   if (mode === 'Walk') return (
@@ -55,10 +55,13 @@ export function Traversal({ mode, terrain, spatial, onFocus, input }) {
   const model = useRef(null);
   const pressed = useRef(new Set());
   const camera = useThree(state => state.camera);
+  const canvas = useThree(state => state.gl.domElement);
   const location = useRef(null);
   const target = useRef(new Vector3());
   const chase = useRef(new Vector3());
   const lastFocus = useRef(null);
+  const look = useRef({ yaw: 0, pitch: 0, pointer: null });
+  const time = useRef(0);
 
   useEffect(() => {
     function keydown(event) {
@@ -67,69 +70,95 @@ export function Traversal({ mode, terrain, spatial, onFocus, input }) {
       pressed.current.add(event.code);
     }
     const keyup = event => pressed.current.delete(event.code);
-    const blur = () => { pressed.current.clear(); input.current.clear(); };
+    const blur = () => { pressed.current.clear(); input.current.clear(); look.current.pointer = null; };
+    const mouseLook = mode === 'Walk' || mode === 'Fly';
+    function startLook(event) {
+      if (!mouseLook || event.button !== 0) return;
+      if (event.pointerType === 'mouse' && canvas.requestPointerLock) {
+        try { canvas.requestPointerLock()?.catch(() => {}); } catch { /* Drag remains available. */ }
+      }
+      canvas.setPointerCapture(event.pointerId);
+      look.current.pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    }
+    function moveLook(event) {
+      const pointer = look.current.pointer;
+      const locked = document.pointerLockElement === canvas;
+      if (!location.current || (!locked && pointer?.id !== event.pointerId)) return;
+      const dx = locked ? event.movementX : event.clientX - pointer.x;
+      const dy = locked ? event.movementY : event.clientY - pointer.y;
+      if (pointer) { pointer.x = event.clientX; pointer.y = event.clientY; }
+      look.current.yaw -= dx * .0027;
+      look.current.pitch = Math.max(-1, Math.min(1, look.current.pitch - dy * .0027));
+    }
+    function endLook(event) {
+      if (look.current.pointer?.id === event.pointerId) look.current.pointer = null;
+    }
     window.addEventListener('keydown', keydown);
     window.addEventListener('keyup', keyup);
     window.addEventListener('blur', blur);
+    canvas.addEventListener('pointerdown', startLook);
+    window.addEventListener('pointermove', moveLook);
+    window.addEventListener('pointerup', endLook);
+    window.addEventListener('pointercancel', endLook);
     return () => {
       window.removeEventListener('keydown', keydown);
       window.removeEventListener('keyup', keyup);
       window.removeEventListener('blur', blur);
+      canvas.removeEventListener('pointerdown', startLook);
+      window.removeEventListener('pointermove', moveLook);
+      window.removeEventListener('pointerup', endLook);
+      window.removeEventListener('pointercancel', endLook);
+      if (document.pointerLockElement === canvas) document.exitPointerLock();
     };
-  }, [input]);
+  }, [input, canvas, mode]);
 
   useFrame((_, elapsed) => {
-    const dt = Math.min(elapsed, .05);
+    const dt = Math.min(elapsed, .075);
     if (!location.current) {
-      const start = traversalStart(mode, spatial);
+      const view = parseView(window.location.hash);
+      const start = traversalStart(mode, spatial, view && project(view.coordinates));
       if (!start) return;
-      location.current = { ...start, altitude: 140 };
+      location.current = { ...start, altitude: terrain.heightAt(start.x, start.z) + 140, speed: 0, sideSpeed: 0, climb: 0 };
+      target.current.copy(camera.getWorldDirection(chase.current).multiplyScalar(20).add(camera.position));
     }
-
     const state = location.current;
+    state.heading += look.current.yaw;
+    look.current.yaw = 0;
     const down = (...codes) => codes.some(code => pressed.current.has(code) || input.current.has(code));
-    const forward = Number(down('KeyW', 'ArrowUp')) - Number(down('KeyS', 'ArrowDown'));
-    const steer = Number(down('KeyA', 'ArrowLeft')) - Number(down('KeyD', 'ArrowRight'));
-    state.heading += steer * dt * (mode === 'Fly' ? 1.15 : 2.05);
-    if (mode === 'Fly') {
-      state.altitude = Math.max(45, Math.min(1400,
-        state.altitude + (Number(down('KeyE')) - Number(down('KeyQ'))) * dt * 80));
-    }
-    const dx = Math.sin(state.heading);
-    const dz = Math.cos(state.heading);
-    const speed = speeds[mode] * dt * forward;
-    const x = Math.max(terrain.minX + 20, Math.min(terrain.maxX - 20, state.x + dx * speed));
-    const z = Math.max(terrain.minZ + 20, Math.min(terrain.maxZ - 20, state.z + dz * speed));
-    const road = mode === 'Drive' || mode === 'Walk' ? spatial.nearestRoad(x, z) : null;
-    const wet = mode !== 'Fly' && spatial.waterAt(x, z);
-    const bridge = road?.road.bridge && road.distance < 6;
-    if (mode === 'Fly'
-      || mode === 'Sail' && wet
-      || mode === 'Drive' && road?.distance < 9 && (!wet || bridge)
-      || mode === 'Walk' && (!wet || bridge) && !spatial.buildingAt(x, z)) {
-      state.x = x;
-      state.z = z;
-    }
+    const lateral = Number(down('KeyD')) - Number(down('KeyA'));
+    const arrows = Number(down('ArrowRight')) - Number(down('ArrowLeft'));
+    advanceMovement(mode, state, {
+      forward: Number(down('KeyW', 'ArrowUp')) - Number(down('KeyS', 'ArrowDown')),
+      strafe: mode === 'Walk' || mode === 'Fly' ? lateral : 0,
+      steer: mode === 'Walk' ? 0 : arrows + (mode === 'Fly' ? 0 : lateral),
+      vertical: Number(down('KeyE')) - Number(down('KeyQ')),
+      brake: down('Space'),
+      boost: down('ShiftLeft', 'ShiftRight'),
+    }, dt, terrain, spatial, spatial.covered);
+    if (mode === 'Walk') state.heading -= arrows * dt * 1.6;
 
-    const currentRoad = road && state.x === x && state.z === z ? road
-      : mode === 'Drive' || mode === 'Walk' ? spatial.nearestRoad(state.x, state.z, 6) : null;
-    const currentWater = mode === 'Sail' && (state.x === x && state.z === z ? wet : spatial.waterAt(state.x, state.z));
-    const y = currentWater ? waterSurfaceAt(currentWater, terrain, state.x, state.z) + .3
-      : currentRoad?.road.bridge && currentRoad.distance < 6
-      ? bridgeHeightAt(terrain, currentRoad.road.points, currentRoad.t)
-      : terrain.heightAt(state.x, state.z) + (mode === 'Fly' ? state.altitude : mode === 'Sail' ? 2.4 : .4);
-    model.current.position.set(state.x, y, state.z);
-    model.current.rotation.y = state.heading;
-    if (!lastFocus.current || Math.hypot(state.x - lastFocus.current[0], state.z - lastFocus.current[1]) > 500) {
+    const y = movementHeight(mode, state, terrain, spatial);
+    time.current += dt;
+    const bob = mode === 'Sail' ? .065 * Math.sin(time.current * 2.2) : 0;
+    model.current.position.set(state.x, y + bob, state.z);
+    model.current.rotation.set(0, state.heading, mode === 'Sail' ? bob * .5 : 0);
+    model.current.visible = mode !== 'Walk';
+
+    if (!lastFocus.current || Math.hypot(state.x - lastFocus.current[0], state.z - lastFocus.current[1]) > 400) {
       lastFocus.current = [state.x, state.z];
       onFocus(lastFocus.current);
     }
-    const distance = mode === 'Fly' ? 110 : mode === 'Walk' ? 9 : 19;
-    chase.current.set(state.x - dx * distance, y + distance * .43, state.z - dz * distance);
-    chase.current.y = Math.max(chase.current.y, terrain.heightAt(chase.current.x, chase.current.z) + 2.5);
-    if (camera.position.distanceTo(chase.current) > 600) camera.position.copy(chase.current);
-    else camera.position.lerp(chase.current, 1 - Math.exp(-dt * 7));
-    target.current.set(state.x + dx * distance * .22, y + (mode === 'Walk' ? .85 : 0), state.z + dz * distance * .22);
+    const dx = Math.sin(state.heading), dz = Math.cos(state.heading);
+    const distance = mode === 'Fly' ? 36 : mode === 'Walk' ? 0 : 11;
+    const eye = mode === 'Walk' ? 1.66 : Math.max(3.5, distance * .32);
+    chase.current.set(state.x - dx * distance, y + eye, state.z - dz * distance);
+    const ground = terrain.heightAt(chase.current.x, chase.current.z);
+    chase.current.y = Math.max(chase.current.y, ground + 1.45);
+    const blend = 1 - Math.exp(-dt * (mode === 'Walk' ? 16 : 7));
+    camera.position.lerp(chase.current, blend);
+    camera.position.y = Math.max(camera.position.y, terrain.heightAt(camera.position.x, camera.position.z) + 1.35);
+    chase.current.set(state.x + dx * 14, y + (mode === 'Walk' ? eye : 1) + Math.tan(look.current.pitch) * 14, state.z + dz * 14);
+    target.current.lerp(chase.current, blend);
     camera.lookAt(target.current);
   });
 
