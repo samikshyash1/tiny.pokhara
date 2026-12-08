@@ -62,7 +62,7 @@ export function createSpatialIndex(chunks = []) {
         const distance = (x - px) ** 2 + (z - pz) ** 2;
         if (distance < nearest) {
           nearest = distance;
-          result = { road, x: px, z: pz, distance: Math.sqrt(distance) };
+          result = { road, x: px, z: pz, t, distance: Math.sqrt(distance) };
         }
       }
       return result;

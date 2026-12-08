@@ -1,6 +1,8 @@
 import {
   BufferGeometry, Color, Float32BufferAttribute, Path, Shape, ShapeGeometry, ShapeUtils, Vector2,
 } from 'three';
+import { waterSurfaceAt } from '../geo/water.js';
+import { bridgeHeightAt, ribbonSteps } from '../geo/features.js';
 
 function shapeFor(rings) {
   const trace = (path, ring) => {
@@ -39,12 +41,14 @@ export function buildingGeometry(buildings, terrain) {
     uv.push(u, v);
   }
 
-  for (const { rings, height, minHeight } of buildings) {
+  for (const { rings, height, minHeight, colour } of buildings) {
     const [x, z] = rings[0][0];
     const hash = (Math.imul(Math.round(x), 73856093) ^ Math.imul(Math.round(z), 19349663)) >>> 0;
     const palette = hash % wallColors.length;
-    const wall = wallColors[palette];
-    const base = baseColors[palette];
+    const mappedColour = typeof colour === 'string' && (/^#(?:[a-f\d]{3}|[a-f\d]{6})$/i.test(colour)
+      || Object.hasOwn(Color.NAMES, colour.toLowerCase()));
+    const wall = mappedColour ? new Color(colour) : wallColors[palette];
+    const base = mappedColour ? wall.clone().multiplyScalar(.83) : baseColors[palette];
     const roof = roofColors[hash % roofColors.length];
     let grade = Infinity;
     for (const [px, pz] of rings[0]) grade = Math.min(grade, terrain.heightAt(px, pz));
@@ -66,7 +70,7 @@ export function buildingGeometry(buildings, terrain) {
     const rectangular = size.length === 4 && Math.min(...size) > 4 && Math.max(...size) < 35
       && Math.abs(size[0] - size[2]) < .4 && Math.abs(size[1] - size[3]) < .4
       && Math.abs(Math.hypot(points[2][0] - points[0][0], points[2][1] - points[0][1]) - Math.hypot(size[0], size[1])) < .4;
-    if (rectangular && hash % 4 === 0 && height - minHeight > 4) {
+    if (rectangular && minHeight === 0 && hash % 4 === 0 && height > 4) {
       const index = size[0] >= size[1] ? 0 : 1;
       const [a, b, c, d] = [0, 1, 2, 3].map(i => points[(index + i) % 4]);
       const left = [(a[0] + d[0]) / 2, (a[1] + d[1]) / 2];
@@ -121,7 +125,15 @@ const riverWidths = { river: 5, canal: 3.5, stream: 2, drain: 1 };
 
 export function ribbonGeometry(features, terrain, water = false) {
   const vertices = [];
-  for (const { points: [[ax, az], [bx, bz]], kind, bridge } of features) {
+  const joins = new Map();
+  function addEnd(x, z, dx, dz, width, kind) {
+    const key = `${x}:${z}:${kind}`;
+    const ends = joins.get(key) ?? [];
+    ends.push({ x, z, dx, dz, width });
+    joins.set(key, ends);
+  }
+  for (const { points, kind, bridge } of features) {
+    const [[ax, az], [bx, bz]] = points;
     const dx = bx - ax;
     const dz = bz - az;
     const length = Math.hypot(dx, dz);
@@ -129,13 +141,16 @@ export function ribbonGeometry(features, terrain, water = false) {
     const width = (water ? riverWidths[kind] ?? 1.2 : roadWidths[kind] ?? 3.5) / 2;
     const ox = -dz / length * width;
     const oz = dx / length * width;
-    const steps = Math.ceil(length / 12);
+    if (!water && !bridge) {
+      addEnd(ax, az, dx / length, dz / length, width, kind);
+      addEnd(bx, bz, -dx / length, -dz / length, width, kind);
+    }
+    const steps = ribbonSteps(length);
     const point = (t, side) => {
       const x = ax + dx * t + ox * side;
       const z = az + dz * t + oz * side;
-      const grade = terrain.heightAt(x, z);
-      const deck = bridge ? Math.max(grade, terrain.heightAt(ax, az) * (1 - t) + terrain.heightAt(bx, bz) * t) + 2 : grade;
-      return [x, deck + (water ? 1.0 : 0.45), z];
+      const y = bridge ? bridgeHeightAt(terrain, points, t) : terrain.heightAt(x, z) + (water ? 1 : .45);
+      return [x, y, z];
     };
     let left = point(0, 1);
     let right = point(0, -1);
@@ -147,12 +162,28 @@ export function ribbonGeometry(features, terrain, water = false) {
       right = nextRight;
     }
   }
+  for (const ends of joins.values()) {
+    if (ends.length !== 2) continue;
+    const [a, b] = ends;
+    const cross = a.dx * b.dz - a.dz * b.dx;
+    if (Math.abs(cross) < .001) continue;
+    const side = Math.sign(cross);
+    const ax = a.x + a.dz * a.width * side;
+    const az = a.z - a.dx * a.width * side;
+    const bx = b.x - b.dz * b.width * side;
+    const bz = b.z + b.dx * b.width * side;
+    const point = (x, z) => [x, terrain.heightAt(x, z) + .45, z];
+    const first = point(ax, az);
+    const second = point(bx, bz);
+    vertices.push(...point(a.x, a.z), ...(side > 0 ? first : second), ...(side > 0 ? second : first));
+  }
   return positionsGeometry(vertices);
 }
 
-export function surfaceGeometry(polygons, terrain, { lift, spacing }) {
+export function surfaceGeometry(polygons, terrain, { lift, spacing, water = false }) {
   const vertices = [];
-  for (const { rings } of polygons) {
+  for (const polygon of polygons) {
+    const { rings, level } = polygon;
     const geometry = new ShapeGeometry(shapeFor(rings));
     geometry.rotateX(-Math.PI / 2);
     const points = geometry.attributes.position;
@@ -170,13 +201,16 @@ export function surfaceGeometry(polygons, terrain, { lift, spacing }) {
           return Math.hypot(x - nx, z - nz);
         });
         const longest = Math.max(...lengths);
-        if (longest > spacing) {
+        if (level === undefined && longest > spacing) {
           const side = lengths.indexOf(longest);
           const [a, b, c] = [0, 1, 2].map(offset => triangle[(side + offset) % 3]);
           const midpoint = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
           triangles.push([a, midpoint, c], [midpoint, b, c]);
         } else {
-          for (const [x, z] of triangle) vertices.push(x, terrain.heightAt(x, z) + lift, z);
+          for (const [x, z] of triangle) {
+            const y = water ? waterSurfaceAt(polygon, terrain, x, z) : terrain.heightAt(x, z) + lift;
+            vertices.push(x, y, z);
+          }
         }
       }
     }

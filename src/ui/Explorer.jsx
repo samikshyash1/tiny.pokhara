@@ -9,12 +9,12 @@ const categories = {
   Temples: /temple|shrine|worship|religion|stupa|monastery/i,
   Schools: /school|college|university/i,
   Hospitals: /hospital|clinic|health/i,
-  Attractions: /attraction|viewpoint|monument|airport|lake|waterfront|cave|waterfall|gorge|dock/i,
+  Attractions: /attraction|viewpoint|monument|airport|lake|waterfront|cave|waterfall|gorge|dock|museum/i,
   Parks: /park|garden|playground/i,
   Shopping: /shop|mall|supermarket|marketplace|grocery/i,
 };
 
-function Search({ places, onSelect }) {
+function Search({ places, placesLoading, placesIncomplete, onSelect }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [open, setOpen] = useState(false);
@@ -63,14 +63,15 @@ function Search({ places, onSelect }) {
           {results.map(place => <button type="button" key={place.id ?? `${place.name}:${place.coordinates.join(',')}`} onClick={() => choose(place)}>
             {place.name}<small>{place.category.replaceAll('_', ' ')}</small>
           </button>)}
-          {!results.length && <p>No matching mapped places loaded.</p>}
+          {!results.length && <p role="status">{placesLoading ? 'Still loading mapped places…'
+            : placesIncomplete ? 'No matches in the available places.' : 'No matching places.'}</p>}
         </div>
       )}
     </div>
   );
 }
 
-export function Explorer({ places, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, night, setNight, traversalReady, sceneAvailable, shareView }) {
+export function Explorer({ places, placesLoading, placesIncomplete, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, night, setNight, traversalReady, sceneAvailable, shareView, cameraCommand }) {
   const [controlMessage, setControlMessage] = useState('');
   const [sharedUrl, setSharedUrl] = useState('');
 
@@ -111,7 +112,7 @@ export function Explorer({ places, detail, onSelect, onClose, mode, setMode, inp
 
   return (
     <>
-      <Search places={places} onSelect={onSelect} />
+      <Search places={places} placesLoading={placesLoading} placesIncomplete={placesIncomplete} onSelect={onSelect} />
       {detail && <aside className="place-card" aria-label={detail.name}>
         <button className="close-detail" type="button" aria-label="Close place details" onClick={onClose}>×</button>
         <small>{detail.category.replaceAll('_', ' ')}</small>
@@ -119,7 +120,8 @@ export function Explorer({ places, detail, onSelect, onClose, mode, setMode, inp
         {detail.description && <p>{detail.description}</p>}
         <p>{detail.coordinates[1].toFixed(5)}° N, {detail.coordinates[0].toFixed(5)}° E</p>
         {Number.isFinite(detail.height) && <p>{detail.heightSource === 'mapped' ? 'Mapped height'
-          : detail.heightSource === 'levels' ? 'Height estimated from floor count' : 'Estimated height'} · {detail.height.toFixed(1)} m</p>}
+          : detail.heightSource === 'tileset' ? 'Rendered height from map tiles'
+            : detail.heightSource === 'levels' ? 'Height estimated from floor count' : 'Estimated height'} · {detail.height.toFixed(1)} m</p>}
         {detail.source && <a href={detail.source} target="_blank" rel="noreferrer">Place information</a>}
         <a href={`https://www.openstreetmap.org/?mlat=${detail.coordinates[1]}&mlon=${detail.coordinates[0]}#map=18/${detail.coordinates[1]}/${detail.coordinates[0]}`}
           target="_blank" rel="noreferrer">OpenStreetMap</a>
@@ -128,8 +130,13 @@ export function Explorer({ places, detail, onSelect, onClose, mode, setMode, inp
         {modes.map(name => <button type="button" key={name} aria-pressed={name === mode} disabled={traversalReady[name] === false}
           onClick={event => { setMode(name); event.currentTarget.blur(); }}>{name}</button>)}
       </nav>}
+      {sceneAvailable && mode === 'Explore' && <nav className="camera-actions" aria-label="Map navigation">
+        <button type="button" aria-label="Zoom in" onClick={() => cameraCommand.current?.('in')}>+</button>
+        <button type="button" aria-label="Zoom out" onClick={() => cameraCommand.current?.('out')}>−</button>
+        <button type="button" aria-label="Orient north" onClick={() => cameraCommand.current?.('north')}>N</button>
+      </nav>}
       {sceneAvailable && <div className="world-options">
-        {weather && <a href="https://open-meteo.com/" title={`Open-Meteo · ${weather.time} Nepal time`}>
+        {weather && <a className="weather" href="https://open-meteo.com/" title={`Open-Meteo · ${weather.time} Nepal time`}>
           {Math.round(weather.temperature_2m)}°C · {condition(weather.weather_code)}
         </a>}
         <details>

@@ -1,6 +1,8 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import { Vector3 } from 'three';
+import { bridgeHeightAt } from '../geo/features.js';
+import { waterSurfaceAt } from '../geo/water.js';
 import { traversalStart } from '../geo/traversal.js';
 
 const speeds = { Walk: 5.5, Drive: 32, Sail: 15, Fly: 84 };
@@ -109,11 +111,13 @@ export function Traversal({ mode, terrain, spatial, onFocus, input }) {
       state.z = z;
     }
 
-    const onBridge = (mode === 'Drive' || mode === 'Walk') && (state.x !== x || state.z !== z)
-      ? spatial.nearestRoad(state.x, state.z, 6)?.road.bridge
-      : bridge;
-    const y = terrain.heightAt(state.x, state.z)
-      + (mode === 'Fly' ? state.altitude : mode === 'Sail' ? 2.4 : onBridge ? 2.45 : .4);
+    const currentRoad = road && state.x === x && state.z === z ? road
+      : mode === 'Drive' || mode === 'Walk' ? spatial.nearestRoad(state.x, state.z, 6) : null;
+    const currentWater = mode === 'Sail' && (state.x === x && state.z === z ? wet : spatial.waterAt(state.x, state.z));
+    const y = currentWater ? waterSurfaceAt(currentWater, terrain, state.x, state.z) + .3
+      : currentRoad?.road.bridge && currentRoad.distance < 6
+      ? bridgeHeightAt(terrain, currentRoad.road.points, currentRoad.t)
+      : terrain.heightAt(state.x, state.z) + (mode === 'Fly' ? state.altitude : mode === 'Sail' ? 2.4 : .4);
     model.current.position.set(state.x, y, state.z);
     model.current.rotation.y = state.heading;
     if (!lastFocus.current || Math.hypot(state.x - lastFocus.current[0], state.z - lastFocus.current[1]) > 500) {

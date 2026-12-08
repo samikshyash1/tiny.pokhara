@@ -106,7 +106,6 @@ select:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px 
   .brand { padding: .55rem .75rem; }
   .brand h1 { font-size: clamp(1.15rem, 5vw, 1.55rem); }
   .world-options { right: .75rem; max-width: min(42%, 12rem); }
-  .world-options > a { display: none; }
   .place-search { top: 5.1rem; }
   .place-search select { max-width: 43%; }
   .place-card { top: auto; bottom: 6.5rem; max-height: 37dvh; }
@@ -119,4 +118,42 @@ select:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px 
 @media (max-height: 450px) {
   .place-search { top: 4.75rem; }
   .place-card { top: auto; bottom: 6rem; max-height: 34dvh; }
+}
+
+.camera-actions {
+  position: absolute;
+  z-index: 12;
+  right: 1rem;
+  bottom: 4rem;
+  display: grid;
+  gap: .25rem;
+  padding: .3rem;
+  border-radius: .65rem;
+  background: #20382ef2;
+}
+.camera-actions button { min-width: 2.75rem; padding: .2rem; font-size: 1.05rem; }
+.weather { display: block; font-size: .83rem; }
+.world-options details[open] { overscroll-behavior: contain; }
+.results, .place-card { overscroll-behavior: contain; }
+@media (max-width: 600px) {
+  .place-search, .place-card { left: .75rem; width: min(24rem, calc(100% - 1.5rem)); }
+  .place-search input, .place-search select { font-size: 1rem; min-height: 2.75rem; }
+  .place-search select { max-width: 44%; }
+  .world-options details[open] { max-height: 54dvh; }
+  .world-options button, .world-options .share-link { max-width: 10rem; }
+  .attribution { width: 100%; max-width: none; justify-content: center; }
+  .mode-bar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: min(23rem, calc(100% - 1.5rem)); bottom: 2.55rem; }
+  .mode-bar button { padding-inline: .2rem; }
+  .camera-actions { bottom: 6.5rem; right: .75rem; }
+  .tile-status { left: .75rem; bottom: 6.5rem; max-width: min(20rem, calc(100% - 5.5rem)); }
+  .tile-status button { min-height: 2.75rem; }
+  .movement { bottom: 6.5rem; right: .75rem; }
+}
+@media (max-height: 450px) {
+  .camera-actions { bottom: 6rem; }
+  .world-options details[open] { max-height: 43dvh; }
+}
+
+@media (max-width: 600px) and (pointer: coarse) {
+  main:not([data-mode="Explore"]) .tile-status { bottom: 12.75rem; }
 }

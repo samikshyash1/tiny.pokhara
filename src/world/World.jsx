@@ -1,10 +1,10 @@
 import { OrbitControls } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DataTexture, DoubleSide, IcosahedronGeometry, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, RepeatWrapping, Vector3 } from 'three';
-import { bounds, openingFocus } from '../geo/config.js';
+import { openingFocus } from '../geo/config.js';
 import { orbitOffset, parseView, viewHash } from '../geo/view.js';
-import { project, unproject } from '../geo/projection.js';
+import { clampCoordinates, project, unproject } from '../geo/projection.js';
 import { buildingGeometry, ribbonGeometry, surfaceGeometry } from './chunkGeometry.js';
 import { Landmarks, modeledSites } from './Landmarks.jsx';
 import { Traversal } from './Traversal.jsx';
@@ -40,20 +40,20 @@ function createFacadeTexture() {
   return texture;
 }
 
-function Terrain({ terrain }) {
+function Terrain({ terrain, shadows }) {
   const geometry = useMemo(() => terrainGeometry(terrain), [terrain]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   return (
-    <mesh geometry={geometry}>
+    <mesh geometry={geometry} receiveShadow={shadows}>
       <meshStandardMaterial vertexColors roughness={1} />
     </mesh>
   );
 }
 
-const SurfaceChunk = memo(function SurfaceChunk({ chunk, terrain, showRoads, showWater, waterMaterial }) {
+const SurfaceChunk = memo(function SurfaceChunk({ chunk, terrain, showRoads, showWater, waterMaterial, shadows }) {
   const [roads, water, streams, airfield, airfieldLines] = useMemo(() => [
     ribbonGeometry(chunk.roads, terrain),
-    surfaceGeometry(chunk.water, terrain, { lift: 2.1, spacing: 100 }),
+    surfaceGeometry(chunk.water, terrain, { water: true, spacing: 100 }),
     ribbonGeometry(chunk.rivers, terrain, true),
     surfaceGeometry(chunk.airfield, terrain, { lift: .68, spacing: 35 }),
     ribbonGeometry(chunk.airfieldLines, terrain),
@@ -64,7 +64,7 @@ const SurfaceChunk = memo(function SurfaceChunk({ chunk, terrain, showRoads, sho
 
   return (
     <>
-      {showRoads && roads && <mesh geometry={roads}><meshStandardMaterial color="#b1aa9a" roughness={0.97} side={DoubleSide} /></mesh>}
+      {showRoads && roads && <mesh geometry={roads} receiveShadow={shadows}><meshStandardMaterial color="#b1aa9a" roughness={0.97} side={DoubleSide} /></mesh>}
       {showRoads && (airfield || airfieldLines) && <group>
         {airfield && <mesh geometry={airfield}><meshStandardMaterial color="#5b615e" roughness={.91} /></mesh>}
         {airfieldLines && <mesh geometry={airfieldLines}><meshStandardMaterial color="#5b615e" roughness={.91} /></mesh>}
@@ -75,7 +75,7 @@ const SurfaceChunk = memo(function SurfaceChunk({ chunk, terrain, showRoads, sho
   );
 });
 
-const Buildings = memo(function Buildings({ chunk, terrain, facade, detailed }) {
+const Buildings = memo(function Buildings({ chunk, terrain, materials, detailed, shadows }) {
   const geometry = useMemo(() => buildingGeometry(chunk.buildings.filter(({ rings }) => {
     const [px, pz] = rings[0][0];
     return !modeledSites.some(({ position: [x, z], radius }) =>
@@ -84,44 +84,88 @@ const Buildings = memo(function Buildings({ chunk, terrain, facade, detailed }) 
   }), terrain), [chunk, terrain]);
   useEffect(() => () => geometry?.dispose(), [geometry]);
   return geometry && (
-    <mesh geometry={geometry}>
-      <meshStandardMaterial map={detailed ? facade : null} vertexColors roughness={0.88} />
-    </mesh>
+    <mesh geometry={geometry} material={detailed ? materials.detail : materials.simple}
+      castShadow={shadows && detailed} />
   );
 });
 
-function Camera({ terrain, reset, selected, onFocus, shareView }) {
+function Camera({ terrain, reset, selected, onFocus, shareView, cameraCommand }) {
   const controls = useRef(null);
   const destination = useRef(null);
   const lastFocus = useRef(focus);
   const saveTimer = useRef(0);
+  const settling = useRef(false);
   const invalidate = useThree(state => state.invalidate);
   const get = useThree(state => state.get);
+  const canvas = useThree(state => state.gl.domElement);
   const target = useMemo(() => [focus[0], terrain.heightAt(...focus), focus[1]], [terrain]);
 
   const saveView = useCallback(() => {
     const orbit = controls.current;
     if (!orbit) return;
-    const [longitude, latitude] = unproject(orbit.target.x, orbit.target.z);
-    const [west, south, east, north] = bounds;
-    const coordinates = [Math.max(west, Math.min(east, longitude)), Math.max(south, Math.min(north, latitude))];
+    const coordinates = clampCoordinates(unproject(orbit.target.x, orbit.target.z));
     const offset = orbit.object.position.clone().sub(orbit.target).toArray();
     const hash = viewHash(coordinates, offset, get().size.height, orbit.object.fov, window.location.hash);
     window.history.replaceState(window.history.state, '', hash);
   }, [get]);
 
+  const scheduleSave = useCallback(() => {
+    if (!settling.current) return;
+    window.clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(() => {
+      settling.current = false;
+      saveView();
+    }, 120);
+  }, [saveView]);
+
   useEffect(() => {
     shareView.current = saveView;
+    cameraCommand.current = command => {
+      const orbit = controls.current;
+      if (!orbit) return;
+      destination.current = null;
+      if (command === 'north') {
+        const { x, z } = orbit.target;
+        const [longitude, latitude] = unproject(x, z);
+        const [northX, northZ] = project([longitude, latitude + .001]);
+        orbit.setAzimuthalAngle(Math.atan2(x - northX, z - northZ));
+      } else orbit.setScale(command === 'in' ? .8 : 1.25);
+      settling.current = true;
+      scheduleSave();
+      invalidate();
+    };
     return () => {
       shareView.current = null;
+      cameraCommand.current = null;
       window.clearTimeout(saveTimer.current);
     };
-  }, [shareView, saveView]);
+  }, [shareView, cameraCommand, saveView, scheduleSave, invalidate]);
+
+  useEffect(() => {
+    const orbit = controls.current;
+    orbit.listenToKeyEvents(canvas);
+    function saveAfterKey(event) {
+      if (!event.key.startsWith('Arrow') || !event.defaultPrevented) return;
+      destination.current = null;
+      settling.current = true;
+      scheduleSave();
+    }
+    canvas.addEventListener('keydown', saveAfterKey);
+    return () => {
+      canvas.removeEventListener('keydown', saveAfterKey);
+      orbit.stopListenToKeyEvents();
+    };
+  }, [canvas, scheduleSave]);
 
   useEffect(() => {
     function restoreView() {
+      settling.current = false;
       window.clearTimeout(saveTimer.current);
       const orbit = controls.current;
+      // Consume any remaining damping before applying a specific saved pose.
+      orbit.enableDamping = false;
+      orbit.update();
+      orbit.enableDamping = true;
       const view = parseView(window.location.hash);
       const point = view ? project(view.coordinates) : focus;
       const [x, z] = point;
@@ -153,6 +197,8 @@ function Camera({ terrain, reset, selected, onFocus, shareView }) {
 
   useEffect(() => {
     if (!selected) return;
+    settling.current = false;
+    window.clearTimeout(saveTimer.current);
     const [x, z] = project(selected.coordinates);
     const y = terrain.heightAt(x, z);
     const distance = selected.category === 'Lake' ? 1250 : selected.category === 'Airport' ? 900 : 150;
@@ -168,6 +214,7 @@ function Camera({ terrain, reset, selected, onFocus, shareView }) {
   useFrame((_, delta) => {
     const orbit = controls.current;
     const goal = destination.current;
+    let arrived = false;
     if (goal) {
       const step = 1 - Math.exp(-Math.min(delta, .1) * 7);
       orbit.target.lerp(goal.target, step);
@@ -176,13 +223,15 @@ function Camera({ terrain, reset, selected, onFocus, shareView }) {
       if (orbit.object.position.distanceTo(goal.position) < .7
         && orbit.target.distanceTo(goal.target) < .7) {
         destination.current = null;
-        saveView();
+        arrived = true;
       }
       else invalidate();
     }
     const { x, z } = orbit.target;
-    const boundedX = Math.max(terrain.minX, Math.min(terrain.maxX, x));
-    const boundedZ = Math.max(terrain.minZ, Math.min(terrain.maxZ, z));
+    const coordinates = unproject(x, z);
+    const bounded = clampCoordinates(coordinates);
+    const [boundedX, boundedZ] = coordinates[0] === bounded[0] && coordinates[1] === bounded[1]
+      ? [x, z] : project(bounded);
     const boundedY = terrain.heightAt(boundedX, boundedZ);
     if (boundedX !== x || boundedZ !== z || Math.abs(boundedY - orbit.target.y) > 0.001) {
       orbit.object.position.y += boundedY - orbit.target.y;
@@ -202,6 +251,7 @@ function Camera({ terrain, reset, selected, onFocus, shareView }) {
         camera.lookAt(orbit.target);
       }
     }
+    if (arrived) saveView();
     if (Math.hypot(boundedX - lastFocus.current[0], boundedZ - lastFocus.current[1]) > 550) {
       lastFocus.current = [boundedX, boundedZ];
       onFocus(lastFocus.current);
@@ -210,39 +260,71 @@ function Camera({ terrain, reset, selected, onFocus, shareView }) {
 
   return <OrbitControls ref={controls} target={target} makeDefault enableDamping
     dampingFactor={0.09}
-    onStart={() => { destination.current = null; window.clearTimeout(saveTimer.current); }}
-    onEnd={() => {
-      saveView();
+    onStart={() => {
+      destination.current = null;
+      settling.current = false;
       window.clearTimeout(saveTimer.current);
-      saveTimer.current = window.setTimeout(saveView, 350);
+    }}
+    onChange={scheduleSave}
+    onEnd={() => {
+      settling.current = true;
+      scheduleSave();
     }}
     minDistance={24} maxDistance={20000} maxPolarAngle={Math.PI * .485} />;
 }
 
-export function World({ terrain, chunks, reset, selected, onSelect, mode, layers, input, night, weather, shareView, spatial }) {
+function Sun({ terrain, focus, night, weather, shadows, chunks, buildings, landmarks }) {
+  const light = useRef(null);
+  const invalidate = useThree(state => state.invalidate);
+  const [x, z] = focus;
+  const y = terrain.heightAt(x, z);
+  useLayoutEffect(() => {
+    const sun = light.current;
+    sun.target.position.set(x, y, z);
+    sun.target.updateMatrixWorld();
+    if (shadows) sun.shadow.needsUpdate = true;
+    invalidate();
+  }, [x, y, z, shadows, chunks, buildings, landmarks, invalidate]);
+  const overcast = Math.min(1, Math.max(0, (weather?.cloud_cover ?? 0) / 100));
+
+  return <directionalLight ref={light} position={[x - 1050, y + 1800, z - 950]}
+    color={night ? '#9abce9' : '#fff0d5'} intensity={night ? .6 : 1.9 - overcast * .75}
+    castShadow={shadows} shadow-autoUpdate={false} shadow-mapSize={[1024, 1024]}
+    shadow-camera-left={-1050} shadow-camera-right={1050} shadow-camera-top={1050}
+    shadow-camera-bottom={-1050} shadow-camera-near={100} shadow-camera-far={4500}
+    shadow-normalBias={.85} shadow-bias={-.0002} />;
+}
+
+export function World({ terrain, chunks, reset, selected, onSelect, mode, layers, input, night, weather, shareView, cameraCommand, spatial }) {
   const [detailFocus, setDetailFocus] = useState(() => {
     const view = parseView(window.location.hash);
     return view ? project(view.coordinates) : focus;
   });
-  const facade = useMemo(createFacadeTexture, []);
+  const materials = useMemo(() => ({
+    detail: new MeshStandardMaterial({ map: createFacadeTexture(), vertexColors: true, roughness: .88 }),
+    simple: new MeshStandardMaterial({ vertexColors: true, roughness: .88 }),
+  }), []);
   const waterMaterial = useMemo(createWaterMaterial, []);
   const trees = useMemo(() => ({
     geometry: new IcosahedronGeometry(.5, 0),
     material: new MeshStandardMaterial({ color: '#ffffff', roughness: 1 }),
   }), []);
   useEffect(() => () => {
-    facade.dispose();
+    materials.detail.map.dispose();
+    materials.detail.dispose();
+    materials.simple.dispose();
     waterMaterial.normalMap.dispose();
     waterMaterial.dispose();
     trees.geometry.dispose();
     trees.material.dispose();
-  }, [facade, waterMaterial, trees]);
+  }, [materials, waterMaterial, trees]);
   useFrame((_, delta) => {
     if (!layers.activity || !layers.water) return;
     const offset = waterMaterial.normalMap.offset;
     offset.x = (offset.x + Math.min(delta, .05) * .055) % 1;
     offset.y = (offset.y + Math.min(delta, .05) * .032) % 1;
   });
+  const shadows = layers.shadows && !night;
   const sky = night ? '#1b2c43' : weather?.cloud_cover > 75 ? '#b8c8cc' : '#d1ded4';
 
   function selectBuilding(event) {
@@ -267,15 +349,15 @@ export function World({ terrain, chunks, reset, selected, onSelect, mode, layers
       <color attach="background" args={[sky]} />
       <fog attach="fog" args={[sky, 11500, 27000]} />
       <hemisphereLight args={['#edf6ff', '#9b8263', night ? .72 : 1.5]} />
-      <directionalLight position={[-3800, 7000, -3200]} color={night ? '#9abce9' : '#fff0d5'}
-        intensity={night ? .6 : 1.8} />
+      <Sun terrain={terrain} focus={detailFocus} night={night} weather={weather}
+        shadows={shadows} chunks={chunks} buildings={layers.buildings} landmarks={layers.landmarks} />
       {mode === 'Explore'
-        ? <Camera terrain={terrain} reset={reset} selected={selected} onFocus={setDetailFocus} shareView={shareView} />
+        ? <Camera terrain={terrain} reset={reset} selected={selected} onFocus={setDetailFocus} shareView={shareView} cameraCommand={cameraCommand} />
         : <Traversal key={mode} mode={mode} terrain={terrain} spatial={spatial} input={input} onFocus={setDetailFocus} />}
-      <Terrain terrain={terrain} />
+      <Terrain terrain={terrain} shadows={shadows} />
       <Atmosphere terrain={terrain} night={night} weather={weather} active={layers.activity} />
       {chunks.map(chunk => <SurfaceChunk key={chunk.id} chunk={chunk} terrain={terrain}
-        showRoads={layers.roads} showWater={layers.water} waterMaterial={waterMaterial} />)}
+        showRoads={layers.roads} showWater={layers.water} waterMaterial={waterMaterial} shadows={shadows} />)}
       {layers.vegetation && chunks.filter(chunk => chunk.trees.length &&
         Math.hypot(chunk.center[0] - detailFocus[0], chunk.center[1] - detailFocus[1]) < 5500)
         .map(chunk => <Vegetation key={chunk.id} trees={chunk.trees} terrain={terrain} {...trees} />)}
@@ -283,10 +365,10 @@ export function World({ terrain, chunks, reset, selected, onSelect, mode, layers
         {chunks.map(chunk => {
           const distance = Math.hypot(chunk.center[0] - detailFocus[0], chunk.center[1] - detailFocus[1]);
           return distance < 5400 && <Buildings key={chunk.id} chunk={chunk} terrain={terrain}
-            facade={facade} detailed={distance < 2300} />;
+            materials={materials} detailed={distance < 2300} shadows={shadows} />;
         })}
       </group>}
-      {layers.landmarks && <Landmarks terrain={terrain} select={onSelect} focus={detailFocus} showPins={mode === 'Explore'} />}
+      {layers.landmarks && <Landmarks terrain={terrain} select={onSelect} focus={detailFocus} shadows={shadows} showPins={mode === 'Explore'} />}
     </>
   );
 }

@@ -1,18 +1,18 @@
 export function buildingHeight(properties) {
   const number = value => {
-    const parsed = Number.parseFloat(value);
+    const parsed = typeof value === 'string' && /^\s*\d+(?:\.\d+)?\s*m\s*$/i.test(value)
+      ? Number.parseFloat(value) : Number(value);
     return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
   };
-  const minHeight = number(properties.render_min_height ?? properties.min_height);
-  const height = number(properties.render_height ?? properties.height);
+  const minHeight = number(properties.min_height) || number(properties.render_min_height);
+  const mappedHeight = number(properties.height);
+  const renderHeight = number(properties.render_height);
   const levels = number(properties['building:levels']);
+  if (mappedHeight > minHeight) return { minHeight, height: mappedHeight, heightSource: 'mapped' };
+  if (renderHeight > minHeight) return { minHeight, height: renderHeight, heightSource: 'tileset' };
+  if (levels * 3 > minHeight) return { minHeight, height: levels * 3, heightSource: 'levels' };
   const fallback = properties.class === 'industrial' ? 5 : 7.5;
-  const minimum = minHeight + 2.5;
-  return {
-    minHeight,
-    height: Math.max(minimum, height || levels * 3 || fallback),
-    heightSource: height >= minimum ? 'mapped' : !height && levels * 3 >= minimum ? 'levels' : 'estimated',
-  };
+  return { minHeight, height: Math.max(minHeight + 2.5, fallback), heightSource: 'estimated' };
 }
 
 // Liang–Barsky clipping keeps lines inside their tile and the configured region.
@@ -33,4 +33,24 @@ export function clipSegment(start, end, [west, south, east, north]) {
     if (from >= to) return null;
   }
   return [[x + dx * from, y + dy * from], [x + dx * to, y + dy * to]];
+}
+
+export const ribbonSteps = length => Math.max(1, Math.ceil(length / 12));
+
+export function bridgeHeightAt(terrain, [[ax, az], [bx, bz]], t) {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const start = terrain.heightAt(ax, az);
+  const end = terrain.heightAt(bx, bz);
+  const steps = ribbonSteps(Math.hypot(dx, dz));
+  const station = t * steps;
+  const left = Math.floor(station);
+  const right = Math.min(steps, left + 1);
+  const heightAtStation = index => {
+    const fraction = index / steps;
+    const grade = terrain.heightAt(ax + dx * fraction, az + dz * fraction);
+    return Math.max(grade, start + (end - start) * fraction) + 2.45;
+  };
+  const height = heightAtStation(left);
+  return height + (heightAtStation(right) - height) * (station - left);
 }

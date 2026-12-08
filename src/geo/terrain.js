@@ -1,4 +1,4 @@
-import { bounds, elevationDatum, elevationTiles, elevationZoom, terrainSpacing } from './config.js';
+import { bounds, detailedTerrainSpacing, elevationDatum, elevationTiles, elevationZoom, terrainSpacing } from './config.js';
 import { createHeightSampler, terrarium } from './heightField.js';
 import { projectedBounds, unproject } from './projection.js';
 import { fetchTile, loadTiles, tilePoint, tilesInBounds, tileUrl } from './tiles.js';
@@ -75,19 +75,25 @@ export async function createTerrain(signal) {
       try {
         images.set(tile.id, await readElevation(tile, fallbackElevationTiles, signal));
       } catch (fallbackError) {
-        throw new AggregateError([primaryError, fallbackError], `Elevation tile ${tile.id} is unavailable`);
+        throw new AggregateError([primaryError, fallbackError], `Elevation tile ${tile.id} is unavailable`, { cause: fallbackError });
       }
     }
   }, signal);
   signal.throwIfAborted();
 
-  const columns = Math.ceil((maxX - minX) / terrainSpacing);
-  const rows = Math.ceil((maxZ - minZ) / terrainSpacing);
+  const spacing = [...images.values()].every(image => image.width >= 512 && image.height >= 512)
+    ? detailedTerrainSpacing : terrainSpacing;
+  const columns = Math.ceil((maxX - minX) / spacing);
+  const rows = Math.ceil((maxZ - minZ) / spacing);
   const dx = (maxX - minX) / columns;
   const dz = (maxZ - minZ) / rows;
   const heights = new Float32Array((columns + 1) * (rows + 1));
 
   for (let row = 0; row <= rows; row++) {
+    if (row % 32 === 0) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      signal.throwIfAborted();
+    }
     for (let column = 0; column <= columns; column++) {
       const [tileX, tileY] = tilePoint(unproject(minX + column * dx, minZ + row * dz), elevationZoom);
       heights[row * (columns + 1) + column] =

@@ -1,6 +1,7 @@
 import { VectorTile } from '@mapbox/vector-tile';
 import Pbf from 'pbf';
 import polygonClipping from 'polygon-clipping';
+import { lakeSurface } from './water.js';
 import { bounds, openingFocus, vectorTiles, vectorZoom } from './config.js';
 import { project } from './projection.js';
 import { createSpatialIndex, containsPoint } from './spatial.js';
@@ -59,9 +60,13 @@ async function readChunk(tile, signal, template) {
   const data = new VectorTile(new Pbf(buffer));
 
   readLayer(data, 'building', tile, chunk, (geometry, properties) => {
+    if ([true, 1, '1', 'true'].includes(properties.hide_3d)) return;
     const heights = buildingHeight(properties);
     for (const rings of polygonRings(geometry, rectangle)) {
-      chunk.buildings.push({ rings, ...heights, name: properties.name ?? properties['name:en'] });
+      chunk.buildings.push({
+        rings, ...heights, name: properties.name ?? properties['name:en'],
+        colour: properties.colour,
+      });
     }
   });
   readLayer(data, 'transportation', tile, chunk, (geometry, properties) => {
@@ -71,8 +76,10 @@ async function readChunk(tile, signal, template) {
     }
   });
   readLayer(data, 'water', tile, chunk, (geometry, properties) => {
+    if (properties.brunnel === 'tunnel') return;
+    const level = lakeSurface(properties);
     for (const rings of polygonRings(geometry, rectangle)) {
-      chunk.water.push({ rings, river: properties.class === 'river' });
+      chunk.water.push({ rings, river: properties.class === 'river', level });
     }
   });
   readLayer(data, 'waterway', tile, chunk, (geometry, properties) => {

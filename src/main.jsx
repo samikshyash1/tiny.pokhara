@@ -39,7 +39,8 @@ function App() {
   const [terrain, setTerrain] = useState(null);
   const [chunks, setChunks] = useState([]);
   const [progress, setProgress] = useState(null);
-  const [error, setError] = useState('');
+  const [terrainError, setTerrainError] = useState('');
+  const [vectorError, setVectorError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [reset, setReset] = useState(0);
   const [detail, setDetail] = useState(null);
@@ -47,9 +48,10 @@ function App() {
   const [mode, setMode] = useState('Explore');
   const [weather, setWeather] = useState(null);
   const [lightOverride, setLightOverride] = useState(null);
-  const [layers, setLayers] = useState({ buildings: true, roads: true, water: true, vegetation: true, landmarks: true, activity: false });
+  const [layers, setLayers] = useState({ buildings: true, roads: true, water: true, vegetation: true, landmarks: true, shadows: false, activity: false });
   const input = useRef(new Set());
   const shareView = useRef(null);
+  const cameraCommand = useRef(null);
   const [spatial] = useState(createSpatialIndex);
   const world = useRef({ terrain: null, loaded: new Set() });
   const places = useMemo(() => chunks.flatMap(chunk => chunk.places), [chunks]);
@@ -106,45 +108,44 @@ function App() {
       if (!signal.aborted) console.error('Tiny Pokhara 3D module could not load', error);
     });
     let worker;
-    let pending = [];
+    const pending = [];
     let nextProgress;
     let frame = 0;
 
     function flush() {
       frame = 0;
       if (pending.length) {
-        const batch = pending;
-        pending = [];
+        const batch = pending.splice(0, 2);
         for (const chunk of batch) {
           world.current.loaded.add(chunk.id);
           spatial.addChunk(chunk);
         }
         setChunks(previous => [...previous, ...batch]);
       }
-      if (nextProgress) setProgress(nextProgress);
+      if (pending.length) frame = requestAnimationFrame(flush);
+      else if (nextProgress) setProgress(nextProgress);
     }
 
-    const fail = (message, cause) => {
-      console.error(message, cause);
-      setError(message);
+    const failVector = cause => {
+      console.error('Streets and buildings could not load.', cause);
+      setVectorError('Streets and buildings could not load. Check your connection and retry.');
     };
-    const vectorError = 'Streets and buildings could not load. Check your connection and retry.';
     try {
       worker = new Worker(new URL('./geo/vector.worker.js', import.meta.url), { type: 'module' });
       worker.onmessage = ({ data }) => {
         if (data.chunk) pending.push(data.chunk);
         if (data.progress) nextProgress = data.progress;
-        if (data.error) fail(vectorError, data.error);
+        if (data.error) failVector(data.error);
         if (data.done || data.error) worker.terminate();
         if (!frame) frame = requestAnimationFrame(flush);
       };
       worker.onerror = event => {
         worker.terminate();
-        fail(vectorError, event.message);
+        failVector(event.message);
       };
       worker.postMessage({ loaded: [...world.current.loaded], focus: parseView(window.location.hash)?.coordinates });
     } catch (error) {
-      fail(vectorError, error);
+      failVector(error);
     }
 
     if (!world.current.terrain) {
@@ -153,7 +154,9 @@ function App() {
         world.current.terrain = surface;
         setTerrain(surface);
       }).catch(error => {
-        if (!signal.aborted) fail('Terrain could not load. Check your connection and retry.', error);
+        if (signal.aborted) return;
+        console.error('Terrain could not load.', error);
+        setTerrainError('Terrain could not load. Check your connection and retry.');
       });
     }
 
@@ -165,27 +168,31 @@ function App() {
   }, [attempt, spatial]);
 
   function retry() {
-    setError('');
-    setProgress({ complete: world.current.loaded.size, total: progress?.total ?? 0, failures: 0 });
+    setTerrainError('');
+    setVectorError('');
+    setProgress(null);
     setAttempt(previous => previous + 1);
   }
 
+  const placesLoading = webglAvailable && !vectorError && (!progress || progress.complete < progress.total);
+  const placesIncomplete = !webglAvailable || Boolean(vectorError) || progress?.failures > 0;
+  const tileFailures = progress?.failures ?? 0;
+  const retryAvailable = Boolean(terrainError || vectorError) || (!placesLoading && tileFailures > 0);
   const status = !webglAvailable ? 'This 3D world needs WebGL 2. You can still browse landmark information below.'
-    : error || (!terrain ? 'Loading elevation…'
-      : !progress || progress.complete < progress.total
+    : terrainError || vectorError || (!terrain ? 'Loading elevation…'
+      : placesLoading
         ? `Loading streets and buildings${progress ? ` · ${progress.complete}/${progress.total}` : '…'}`
-        : progress.failures
-          ? `${progress.failures} geographic tiles are still unavailable.` : '');
+        : tileFailures ? `${tileFailures} geographic tiles are still unavailable.` : '');
 
   return (
-    <main className="relative isolate h-dvh overflow-hidden">
+    <main className="relative isolate h-dvh overflow-hidden" data-mode={mode}>
       {terrain && (
         <RenderBoundary>
           <div className="absolute inset-0" role="region" aria-label="Interactive 3D miniature of Pokhara">
             <Suspense fallback={<p className="notice" role="status">Loading the 3D scene…</p>}>
               <Scene terrain={terrain} chunks={chunks} reset={reset} selected={selected}
                 onSelect={choosePlace} mode={mode} layers={layers} input={input}
-                night={night} weather={weather} shareView={shareView} spatial={spatial} />
+                night={night} weather={weather} shareView={shareView} cameraCommand={cameraCommand} spatial={spatial} />
             </Suspense>
           </div>
         </RenderBoundary>
@@ -197,12 +204,12 @@ function App() {
       {status && (
         <div className={terrain ? 'tile-status' : 'notice'} role="status">
           <p>{status}</p>
-          {(error || progress?.failures > 0) && <button type="button" onClick={retry}>Retry</button>}
+          {retryAvailable && <button type="button" onClick={retry}>Retry</button>}
         </div>
       )}
-      <Explorer places={places} detail={detail} onSelect={choosePlace} onClose={() => setDetail(null)}
+      <Explorer places={places} placesLoading={placesLoading} placesIncomplete={placesIncomplete} detail={detail} onSelect={choosePlace} onClose={() => setDetail(null)}
         mode={mode} setMode={changeMode} input={input} reset={resetCamera} layers={layers} setLayers={setLayers}
-        weather={weather} night={night} setNight={() => setLightOverride(!night)} traversalReady={traversalReady} sceneAvailable={Boolean(terrain)} shareView={shareView} />
+        weather={weather} night={night} setNight={() => setLightOverride(!night)} traversalReady={traversalReady} sceneAvailable={Boolean(terrain)} shareView={shareView} cameraCommand={cameraCommand} />
       <footer className="attribution absolute bottom-0 right-0">
         <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>
         <a href="https://openfreemap.org/">OpenFreeMap</a>

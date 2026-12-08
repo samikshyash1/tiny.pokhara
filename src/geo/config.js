@@ -4,6 +4,7 @@ export const bounds = [83.918, 28.153, 84.124, 28.302];
 export const vectorZoom = 14;
 export const elevationZoom = 12;
 export const terrainSpacing = 42;
+export const detailedTerrainSpacing = 33;
 export const elevationDatum = 800;
 export const vectorTiles = 'https://tiles.openfreemap.org/planet/latest/{z}/{x}/{y}.pbf';
 export const elevationTiles = 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp';

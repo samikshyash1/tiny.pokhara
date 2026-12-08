@@ -7,9 +7,12 @@ import { createLandmark } from './landmarkModels.js';
 export const modeledSites = landmarkPlaces.filter(place => place.radius).map(place =>
   ({ ...place, position: project(place.coordinates) }));
 
-function Landmark({ place, terrain, select, near }) {
+function Landmark({ place, terrain, select, near, shadows }) {
   const [x, z] = place.position;
   const geometry = useMemo(() => createLandmark(place.id), [place.id]);
+  useEffect(() => {
+    for (const mesh of geometry.children) mesh.castShadow = shadows;
+  }, [geometry, shadows]);
   useEffect(() => () => geometry.traverse(object => object.geometry?.dispose()), [geometry]);
   return (
     <group position={[x, terrain.heightAt(x, z), z]}>
@@ -24,7 +27,7 @@ function Landmark({ place, terrain, select, near }) {
 const markerSites = landmarkPlaces.filter(place => !place.radius).map(place =>
   ({ ...place, position: project(place.coordinates) }));
 
-export function Landmarks({ terrain, select, focus, showPins }) {
+export function Landmarks({ terrain, select, focus, showPins, shadows }) {
   const visible = showPins
     ? [...modeledSites, ...markerSites]
       .map(place => ({ place, distance: Math.hypot(place.position[0] - focus[0], place.position[1] - focus[1]) }))
@@ -35,7 +38,7 @@ export function Landmarks({ terrain, select, focus, showPins }) {
     : [];
   return <>
     {modeledSites.map(place => <Landmark key={place.id} place={place} terrain={terrain}
-      select={select} near={visible.includes(place)} />)}
+      select={select} shadows={shadows} near={visible.includes(place)} />)}
     {visible.filter(place => !place.radius).map(place => {
       const [x, z] = place.position;
       return <Html key={place.id} position={[x, terrain.heightAt(x, z) + 25, z]} center zIndexRange={[8, 0]}>

@@ -17,6 +17,7 @@ export const landmarks = [
   ['gupteshwor', 'Gupteshwor Mahadev Cave', 'Cave', [83.957847, 28.189552], 'A cave shrine across the road from Davis Falls. The marker is at the surface; the underground passages are below the terrain mesh.', 'https://gupteshworcave.com.np/'],
   ['mahendra', 'Mahendra Cave', 'Cave', [83.979361, 28.272111], 'A limestone cave in Batulechaur. The marker identifies the vicinity of the entrance.', 'https://tuhat.helsinki.fi/ws/files/96550092/Bats_batsofNepalFieldguide_Acharyaetal.2010.pdf'],
   ['setiGorge', 'Seti River Gorge', 'Gorge', [83.98902, 28.24544], 'The marker is at K.I. Singh Bridge, one of the city’s viewpoints over the narrow Seti gorge.', 'https://trade.ntb.gov.np/wp-content/uploads/2023/04/paradise-pokhara-booklet-2020.pdf#page=19'],
+  ['mountainMuseum', 'International Mountain Museum', 'Museum', [83.98106, 28.18931], 'The museum in Ratopairo documents Himalayan mountaineering and mountain communities.', 'https://trade.ntb.gov.np/tourist-destination/pokhara'],
   ['airport', 'Pokhara International Airport', 'Airport', [84.014894, 28.183803], 'Pokhara’s international aerodrome. The marker indicates the published airport reference point.', 'https://e-aip.caanepal.gov.np/_uploads/_pdf/37c05275a077384366cf94dba88b4f79.pdf'],
 ];
 export const landmarkPlaces = landmarks.map(([id, name, category, coordinates, description, source, radius]) =>

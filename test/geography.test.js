@@ -33,11 +33,14 @@ test('clipping removes tile overhang without replacing mapped lines', () => {
 });
 
 test('building heights prefer measured values and preserve a minimum height', () => {
-  assert.deepEqual(buildingHeight({ render_height: 17, render_min_height: 3, 'building:levels': 9 }),
+  assert.deepEqual(buildingHeight({ height: "17 m", render_height: 20, render_min_height: 3, 'building:levels': 9 }),
     { height: 17, minHeight: 3, heightSource: 'mapped' });
   assert.equal(buildingHeight({ 'building:levels': '4' }).height, 12);
   assert.equal(buildingHeight({ 'building:levels': 4 }).heightSource, 'levels');
   assert.equal(buildingHeight({}).height, 7.5);
+  assert.equal(buildingHeight({ render_height: 5 }).heightSource, 'tileset');
+  assert.equal(buildingHeight({ height: '25 ft' }).heightSource, 'estimated');
+  assert.equal(buildingHeight({ height: '2 m' }).height, 2);
   assert.equal(buildingHeight({}).heightSource, 'estimated');
 });
 
@@ -195,14 +198,18 @@ test('bilinear elevation sampling blends adjacent tile edges', () => {
 
 test('vector streaming extracts mapped runway surfaces and woodland instances', async t => {
   const pbf = new Pbf();
-  function polygonLayer(writer, { name, kind, origin, side }) {
+  function polygonLayer(writer, { name, kind, origin, side, id }) {
     writer.writeStringField(1, name);
     writer.writeStringField(3, 'class');
     writer.writeMessage(4, (value, message) => message.writeStringField(1, value), kind);
+    if (id) {
+      writer.writeStringField(3, 'id');
+      writer.writeMessage(4, (value, message) => message.writeVarintField(4, value), id);
+    }
     writer.writeVarintField(5, 4096);
     writer.writeVarintField(15, 2);
     writer.writeMessage(2, (_, feature) => {
-      feature.writePackedVarint(2, [0, 0]);
+      feature.writePackedVarint(2, id ? [0, 0, 1, 1] : [0, 0]);
       feature.writeVarintField(3, 3);
       feature.writePackedVarint(4, [9, origin * 2, origin * 2, 26, side * 2, 0, 0, side * 2, side * 2 - 1, 0, 15]);
     });
@@ -211,6 +218,8 @@ test('vector streaming extracts mapped runway surfaces and woodland instances', 
     { name: 'landcover', kind: 'wood', origin: 300, side: 2700 });
   pbf.writeMessage(3, (layer, writer) => polygonLayer(writer, layer),
     { name: 'aeroway', kind: 'runway', origin: 600, side: 300 });
+  pbf.writeMessage(3, (layer, writer) => polygonLayer(writer, layer),
+    { name: 'water', kind: 'lake', origin: 1500, side: 300, id: 8202581 });
   const bytes = pbf.finish();
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(bytes));
   const tiles = tilesInBounds(bounds, vectorZoom);
@@ -222,6 +231,7 @@ test('vector streaming extracts mapped runway surfaces and woodland instances', 
   assert.equal(fetch.mock.callCount(), 1);
   assert.equal(chunks.length, 1);
   assert.equal(chunks[0].airfield.length, 1);
+  assert.equal(chunks[0].water[0].level, 742 - 800);
   assert.ok(chunks[0].trees.length > 0);
   assert.equal(progress[0].failures, 0);
   assert.equal(progress[0].complete, tiles.length);
@@ -243,4 +253,109 @@ test('a gabled roof preserves the source height and adds sloped faces', async ()
   assert.equal(highest, 9);
   assert.equal(pitched, 12);
   geometry.dispose();
+});
+
+test('camera targets outside geographic coverage still share a restorable boundary view', async () => {
+  const { clampCoordinates, projectedBounds } = await import('../src/geo/projection.js');
+  const [x, z] = projectedBounds(bounds);
+  const outside = unproject(x, z);
+  const bounded = clampCoordinates(outside);
+  assert.notDeepEqual(outside, bounded);
+  const view = parseView(viewHash(bounded, [200, 180, 200], 720, 43));
+  assert.ok(view);
+  assert.ok(view.coordinates.every((coordinate, index) => Math.abs(coordinate - bounded[index]) < 0.000001));
+});
+
+test('traversal bridge height matches the rendered deck over lowered ground', async () => {
+  const { bridgeHeightAt } = await import('../src/geo/features.js');
+  const { ribbonGeometry } = await import('../src/world/chunkGeometry.js');
+  const { Mesh, MeshBasicMaterial, Raycaster, Vector3 } = await import('three');
+  const road = { points: [[0, 0], [30, 0]], kind: 'primary', bridge: true };
+  const spatial = createSpatialIndex([{ roads: [road], buildings: [], water: [] }]);
+  const terrain = { heightAt: (x, z) => (x === 0 ? 20 : x === 30 ? 10 : -15) + z * .2 };
+  const geometry = ribbonGeometry([road], terrain);
+  const material = new MeshBasicMaterial();
+  const mesh = new Mesh(geometry, material);
+  const ray = new Raycaster(new Vector3(13, 100, 2), new Vector3(0, -1, 0));
+  const [deck] = ray.intersectObject(mesh);
+  const nearest = spatial.nearestRoad(13, 2);
+  assert.ok(Math.abs(deck.point.y - bridgeHeightAt(terrain, nearest.road.points, nearest.t)) < 0.00001);
+  assert.ok(deck.point.y > 10);
+  geometry.dispose();
+  material.dispose();
+});
+
+test('the supplied Seti Gorge link restores and round-trips the requested camera', () => {
+  const hash = '#view=17.8808/28.245440/83.989020/-33.024/64.066';
+  const view = parseView(hash);
+  assert.deepEqual(view, { coordinates: [83.98902, 28.24544], zoom: 17.8808, bearing: -33.024, pitch: 64.066 });
+  for (const height of [667, 1080]) {
+    assert.equal(viewHash(view.coordinates, orbitOffset(view, height, 43), height, 43), hash);
+  }
+});
+
+test('vector tile failures are counted and retry skips tiles that already succeeded', async t => {
+  const tiles = tilesInBounds(bounds, vectorZoom);
+  const pending = tiles.slice(0, 2);
+  const success = pending[0].id;
+  const failure = pending[1].id;
+  const loaded = new Set(tiles.slice(2).map(tile => tile.id));
+  let recovered = false;
+  t.mock.method(console, 'warn', () => {});
+  const fetch = t.mock.method(globalThis, 'fetch', async url => {
+    if (url.endsWith('/planet/latest')) return Response.json({});
+    return new Response(null, { status: !recovered && url.endsWith(`${failure}.pbf`) ? 503 : 204 });
+  });
+  const progress = [];
+  await streamChunks(new AbortController().signal, chunk => loaded.add(chunk.id), state => progress.push(state), loaded);
+  assert.ok(loaded.has(success));
+  assert.equal(loaded.has(failure), false);
+  assert.equal(progress.at(-1).failures, 1);
+
+  recovered = true;
+  const before = fetch.mock.callCount();
+  await streamChunks(new AbortController().signal, chunk => loaded.add(chunk.id), state => progress.push(state), loaded);
+  assert.equal(fetch.mock.callCount() - before, 1);
+  assert.equal(loaded.size, tiles.length);
+  assert.equal(progress.at(-1).failures, 0);
+});
+
+test('identified lake surfaces stay level and preserve island holes', async () => {
+  const { surfaceGeometry } = await import('../src/world/chunkGeometry.js');
+  const { lakeSurface, waterSurfaceAt } = await import('../src/geo/water.js');
+  const { Mesh, MeshBasicMaterial, Raycaster, Vector3 } = await import('three');
+  const rings = [
+    [[0, 0], [300, 0], [300, 300], [0, 300]],
+    [[100, 100], [200, 100], [200, 200], [100, 200]],
+  ];
+  const lake = { rings, level: lakeSurface({ class: 'lake', id: 102128260 }) };
+  const terrain = { heightAt: (x, z) => x + z };
+  const geometry = surfaceGeometry([lake], terrain, { spacing: 100, water: true });
+  const material = new MeshBasicMaterial();
+  const mesh = new Mesh(geometry, material);
+  const ray = new Raycaster(new Vector3(150, 500, 150), new Vector3(0, -1, 0));
+  assert.equal(ray.intersectObject(mesh).length, 0);
+  ray.ray.origin.set(25, 500, 25);
+  assert.equal(ray.intersectObject(mesh)[0].point.y, waterSurfaceAt(lake, terrain, 25, 25));
+  assert.equal(lakeSurface({ class: 'river', id: 102128260 }), undefined);
+  assert.equal(waterSurfaceAt({ rings }, terrain, 25, 25), 52.1);
+  geometry.dispose();
+  material.dispose();
+});
+
+test('road bevel joins cover the gap between angled segments', async () => {
+  const { ribbonGeometry } = await import('../src/world/chunkGeometry.js');
+  const { Mesh, MeshBasicMaterial, Raycaster, Vector3 } = await import('three');
+  const roads = [
+    { kind: 'minor', points: [[-20, 0], [0, 0]] },
+    { kind: 'minor', points: [[0, 0], [0, 20]] },
+  ];
+  const geometry = ribbonGeometry(roads, { heightAt: () => 0 });
+  const material = new MeshBasicMaterial();
+  const ray = new Raycaster(new Vector3(.5, 5, -.5), new Vector3(0, -1, 0));
+  const [surface] = ray.intersectObject(new Mesh(geometry, material));
+  assert.ok(surface);
+  assert.ok(surface.face.normal.y > 0);
+  geometry.dispose();
+  material.dispose();
 });
