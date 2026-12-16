@@ -43,7 +43,7 @@ export function clipSegment(start, end, [west, south, east, north]) {
   return [[x + dx * from, y + dy * from], [x + dx * to, y + dy * to]];
 }
 
-export const ribbonSteps = length => Math.max(1, Math.ceil(length / 12));
+export const ribbonSteps = length => Math.max(1, Math.ceil(length / 4));
 
 export function bridgeHeightAt(terrain, [[ax, az], [bx, bz]], t) {
   const dx = bx - ax;
@@ -67,6 +67,21 @@ const roadWidths = {
   motorway: 16, trunk: 12, primary: 10, secondary: 8, tertiary: 7,
   minor: 5, service: 3.5, track: 2.8, path: 1.5, runway: 45, taxiway: 18,
 };
+export function widthSource(road) {
+  const raw=road.tags?.width?.replace?.(',','.');
+  return raw && /^\d+(\.\d+)?\s*m?$/.test(raw) && parseFloat(raw)>0 && parseFloat(raw)<=45
+    ? 'mapped' : 'estimated';
+}
+
 export function roadWidth(road) {
+  if(widthSource(road)==='mapped') return parseFloat(road.tags.width.replace(',','.'));
+  const lanes = Number(road.tags?.lanes);
+  if (lanes > 0 && lanes <= 10) return lanes * 3.2;
   return roadWidths[road.subclass] ?? roadWidths[road.kind] ?? 3.5;
+}
+
+export const roadLift = .12;
+
+export function roadSurface(terrain, road, t, x, z) {
+  return road.bridge ? bridgeHeightAt(terrain,road.points,t) : terrain.heightAt(x,z) + roadLift;
 }

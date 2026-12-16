@@ -5,6 +5,7 @@ const lakes = 'https://ntb.gov.np/phewa-%26-cluster-of-9-lakes';
 
 export const landmarks = [
   ['lakeside', 'Lakeside Road', 'Waterfront', openingFocus, 'Baidam runs along the eastern shore of Phewa Lake.', lakes],
+  ['node/267557051', 'Barahi Path × Lakeside Marg', 'Junction', [83.9574446,28.2082895], 'Mapped intersection of Barahi Path and Lakeside Marg. The local chowk name is unconfirmed.', 'https://www.openstreetmap.org/node/267557051'],
   ['hallan', 'Hallan Chowk Camping Ground', 'Park', [83.95725, 28.21491], 'The mapped camping ground near Hallan Chowk in Lakeside.', 'https://www.openstreetmap.org/way/403057266'],
   ['damside', 'Damside', 'Neighborhood', [83.96944, 28.19861], 'The Damside neighborhood near the southeastern end of Phewa Lake.', 'https://openjicareport.jica.go.jp/pdf/12264529_02.pdf#page=150'],
   ['phewa', 'Phewa Lake', 'Lake', [83.9387, 28.213], 'Pokhara’s best-known lake, with the island shrine of Tal Barahi near Lakeside.', lakes],

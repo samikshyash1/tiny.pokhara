@@ -1,0 +1,48 @@
+{
+  "version": "4dca7cd49243-1",
+  "sha256": "4dca7cd49243a8b86f2cf3c4ce162228d9a4129a483470893cc72de152f2fa45",
+  "timestamp": "2026-12-15T21:21:14Z",
+  "source": "https://download.geofabrik.de/asia/nepal.html",
+  "license": "https://www.openstreetmap.org/copyright",
+  "credit": "© OpenStreetMap contributors · ODbL 1.0",
+  "bounds": [
+    83.918,
+    28.153,
+    84.124,
+    28.302
+  ],
+  "origin": [
+    83.9856,
+    28.2096
+  ],
+  "stats": {
+    "bus_stop": 149,
+    "crossing": 29,
+    "tree": 554,
+    "entrance": 41,
+    "bench": 130,
+    "pole": 4,
+    "waste_basket": 27,
+    "street_lamp": 97,
+    "road_lanes": 160,
+    "road_width": 85,
+    "road_sidewalk": 22,
+    "road_oneway": 139,
+    "road_name": 1112,
+    "road_surface": 1194,
+    "road_foot": 124,
+    "road_maxspeed": 102,
+    "pedestrian_ways": 1838,
+    "height": 410,
+    "building:levels": 2519,
+    "building:part": 393,
+    "typed": 1254,
+    "empty_areas_nationwide": 26,
+    "contained_places": 7732,
+    "buildingPolygons": 118530,
+    "roadWays": 7910,
+    "places": 12216,
+    "turnRestrictions": 13
+  },
+  "rejected": []
+}

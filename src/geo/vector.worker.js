@@ -1,13 +1,34 @@
 import { streamChunks } from './vector.js';
+import { decodeChunk, loadRecord } from './dataset.js';
+import { loadTiles } from './tiles.js';
 
-self.onmessage = async ({ data: { loaded, focus } }) => {
+let controller;
+self.onmessage = async ({ data: { loaded, focus, version, tiles, generation } }) => {
+  controller?.abort();
+  controller = new AbortController();
+  const {signal} = controller;
+  const send = data => { if (!signal.aborted) self.postMessage({...data,generation}); };
   try {
-    await streamChunks(new AbortController().signal,
-      chunk => self.postMessage({ chunk }),
-      progress => self.postMessage({ progress }),
-      new Set(loaded), focus);
-    self.postMessage({ done: true });
+    if (!version) {
+      await streamChunks(signal, chunk => send({chunk}), progress => send({progress}),new Set(loaded),focus);
+    } else {
+      const pending = tiles.filter(tile => !loaded.includes(tile.id));
+      let complete = tiles.length - pending.length, failures = 0;
+      const progress = () => send({progress:{complete,failures,total:tiles.length}});
+      progress();
+      await loadTiles(pending, 3, async tile => {
+        try {
+          const raw = await loadRecord(version,tile.id.replaceAll('/','-'),signal);
+          if (!signal.aborted) send({chunk:decodeChunk(raw,tile)});
+        } catch (error) {
+          if (!signal.aborted) { failures++; console.warn(tile.id,error); }
+        }
+        complete++;
+        progress();
+      },signal);
+    }
+    send({done:true});
   } catch (error) {
-    self.postMessage({ error: error.message });
+    send({error:error.message});
   }
 };

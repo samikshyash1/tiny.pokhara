@@ -1,3 +1,6 @@
+import { activeTiles, loadRecord, snapshot } from './geo/dataset.js';
+import { openingFocus } from './geo/config.js';
+import { unproject,project } from './geo/projection.js';
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createTerrain } from './geo/terrain.js';
@@ -43,41 +46,88 @@ function App() {
   const [vectorError, setVectorError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [reset, setReset] = useState(0);
+  const router=useRef(null);
+  const routeId=useRef(0);
+  const routeOrigin=useRef(project(openingFocus));
+  const [route,setRoute]=useState(null);
   const [detail, setDetail] = useState(null);
   const [selected, setSelected] = useState(null);
-  const [mode, setMode] = useState('Explore');
+  const [mode, setMode] = useState(()=>parseView(window.location.hash)?'Explore':'Walk');
   const [weather, setWeather] = useState(null);
   const [lightOverride, setLightOverride] = useState(null);
-  const [layers, setLayers] = useState({ buildings: true, roads: true, water: true, vegetation: true, landmarks: true, shadows: false, activity: false });
+  const [layers, setLayers] = useState({ buildings: true, roads: true, water: true, vegetation: true, landmarks: true, shadows: false, life:true, rain:false, cycle:false, activity: false });
+  const obstacles = useRef([]);
+  const player = useRef(null);
+  const [vehicle,setVehicle] = useState('Car');
   const input = useRef(new Set());
   const shareView = useRef(null);
   const cameraCommand = useRef(null);
   const [spatial] = useState(createSpatialIndex);
-  const world = useRef({ terrain: null, loaded: new Set() });
-  const places = useMemo(() => chunks.flatMap(chunk => chunk.places), [chunks]);
+  const world = useRef({ terrain: null, loaded: new Map() });
+  const [catalog, setCatalog] = useState(null);
+  const [version, setVersion] = useState(null);
+  const [catalogError, setCatalogError] = useState(false);
+  const requestArea = useRef(null);
+  const center = useRef(parseView(window.location.hash)?.coordinates ?? openingFocus);
+  const reportFocus = useCallback(point => {
+    center.current = unproject(...point);
+    requestArea.current?.();
+  }, []);
+  useEffect(()=>{
+    world.current.overview=mode==='Explore'||mode==='Fly';
+    requestArea.current?.();
+  },[mode]);
+  const fallbackPlaces = useMemo(() => chunks.flatMap(chunk => chunk.places), [chunks]);
+  const places = catalog ?? fallbackPlaces;
   const walkStart = traversalStart('Walk', spatial);
   const traversalReady = {
     Walk: spatial.covered(walkStart.x, walkStart.z),
     Drive: Boolean(traversalStart('Drive', spatial)),
     Sail: Boolean(traversalStart('Sail', spatial)),
   };
-  const night = lightOverride ?? weather?.is_day === 0;
+  const [hour,setHour]=useState(9);
+  useEffect(()=>{
+    if(!layers.cycle) return;
+    const tick=window.setInterval(()=>setHour(h=>(h+.1)%24),1000);
+    return ()=>window.clearInterval(tick);
+  },[layers.cycle]);
+  const night = layers.cycle ? hour<6||hour>=18 : lightOverride ?? weather?.is_day === 0;
 
   const choosePlace = useCallback((place, focus = true) => {
+    routeOrigin.current=player.current?[player.current.x,player.current.z]:project(center.current);
+    routeId.current++;
+    setRoute(null);
     setDetail(place);
     if (focus) {
+      player.current=null;
       setMode('Explore');
       setSelected({ ...place });
     }
   }, []);
   const changeMode = useCallback(value => {
     input.current.clear();
+    if (value === 'Explore') player.current=null;
     if (value !== 'Explore') shareView.current?.();
     setMode(value);
+    routeId.current++;
+    setRoute(null);
     setSelected(null);
     setDetail(null);
   }, []);
+  useEffect(()=>()=>{ router.current?.terminate(); router.current=null; },[version]);
+  function directions(mode) {
+    if(!version||!detail) return;
+    const worker=router.current??=new Worker(new URL('./geo/route.worker.js',import.meta.url),{type:'module'});
+    setRoute({message:'Finding a route…'});
+    worker.onmessage=({data})=>{
+      if(data.id===routeId.current) setRoute(data.result??{message:data.error?'Network data unavailable.':'No connected mapped route nearby.'});
+    };
+    worker.onerror=()=>setRoute({message:'Routing unavailable.'});
+    worker.postMessage({id:++routeId.current,from:routeOrigin.current,to:project(detail.coordinates),mode,version});
+  }
   function resetCamera() {
+    routeId.current++;
+    setRoute(null);
     changeMode('Explore');
     const url = new URL(window.location.href);
     const fragment = new URLSearchParams(url.hash.slice(1));
@@ -104,9 +154,23 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!webglAvailable) return;
     const controller = new AbortController();
     const { signal } = controller;
+    let generation = 0;
+    let signature;
+    const legacy = new URLSearchParams(window.location.search).has('legacy');
+    const manifest = legacy ? Promise.resolve(null) : snapshot(signal).catch(() => null);
+    manifest.then(async data => {
+      if (signal.aborted || !data) return;
+      setVersion(data.version);
+      try {
+        const result = await loadRecord(data.version,'places',signal);
+        if (!signal.aborted) { setCatalog(result); setCatalogError(false); }
+      } catch {
+        if (!signal.aborted) setCatalogError(true);
+      }
+    });
+    if (!webglAvailable) return () => controller.abort();
     loadScene().catch(error => {
       if (!signal.aborted) console.error('Tiny Pokhara 3D module could not load', error);
     });
@@ -120,7 +184,7 @@ function App() {
       if (pending.length) {
         const batch = pending.splice(0, 2);
         for (const chunk of batch) {
-          world.current.loaded.add(chunk.id);
+          world.current.loaded.set(chunk.id,chunk);
           spatial.addChunk(chunk);
         }
         setChunks(previous => [...previous, ...batch]);
@@ -136,23 +200,54 @@ function App() {
     try {
       worker = new Worker(new URL('./geo/vector.worker.js', import.meta.url), { type: 'module' });
       worker.onmessage = ({ data }) => {
+        if (data.generation !== generation) return;
         if (data.chunk) pending.push(data.chunk);
         if (data.progress) nextProgress = data.progress;
         if (data.error) failVector(data.error);
-        if (data.done || data.error) worker.terminate();
+        if (data.error) worker.terminate();
         if (!frame) frame = requestAnimationFrame(flush);
       };
       worker.onerror = event => {
         worker.terminate();
         failVector(event.message);
       };
-      worker.postMessage({ loaded: [...world.current.loaded], focus: parseView(window.location.hash)?.coordinates });
+      manifest.then(data => {
+        if (signal.aborted) return;
+        const cache = world.current.loaded;
+        if (world.current.version !== data?.version) {
+          for (const chunk of cache.values()) spatial.removeChunk(chunk);
+          cache.clear();
+          setChunks([]);
+          setCatalog(null);
+          setVersion(data?.version ?? null);
+          world.current.version = data?.version;
+        }
+        const update = () => {
+          const tiles = activeTiles(center.current,world.current.overview);
+          const ids = new Set(tiles.map(t => t.id));
+          const key = [...ids].sort().join();
+          if (key === signature) return;
+          signature = key;
+          pending.length = 0;
+          nextProgress = null;
+          if (data) {
+            for (const [id,chunk] of cache) if (!ids.has(id)) {
+              spatial.removeChunk(chunk);
+              cache.delete(id);
+            }
+            setChunks([...cache.values()]);
+          }
+          worker.postMessage({generation:++generation,loaded:[...cache.keys()],focus:center.current,tiles,version:data?.version});
+        };
+        if (data) requestArea.current = update;
+        update();
+      });
     } catch (error) {
       failVector(error);
     }
 
     if (!world.current.terrain) {
-      createTerrain(signal).then(surface => {
+      createTerrain(signal,true).then(surface => {
         if (signal.aborted) return;
         world.current.terrain = surface;
         setTerrain(surface);
@@ -165,6 +260,7 @@ function App() {
 
     return () => {
       controller.abort();
+      requestArea.current = null;
       worker?.terminate();
       cancelAnimationFrame(frame);
     };
@@ -177,13 +273,14 @@ function App() {
     setAttempt(previous => previous + 1);
   }
 
-  const placesLoading = webglAvailable && !vectorError && (!progress || progress.complete < progress.total);
-  const placesIncomplete = !webglAvailable || Boolean(vectorError) || progress?.failures > 0;
+  const loadingChunks = webglAvailable && !vectorError && (!progress || progress.complete < progress.total);
+  const placesLoading = !catalog && (version ? !catalogError : loadingChunks);
+  const placesIncomplete = !catalog && (!webglAvailable || Boolean(vectorError) || progress?.failures > 0 || catalogError);
   const tileFailures = progress?.failures ?? 0;
-  const retryAvailable = Boolean(terrainError || vectorError) || (!placesLoading && tileFailures > 0);
+  const retryAvailable = Boolean(terrainError || vectorError) || catalogError || (!loadingChunks && tileFailures > 0);
   const status = !webglAvailable ? 'This 3D world needs WebGL 2. You can still browse landmark information below.'
     : terrainError || vectorError || (!terrain ? 'Loading elevation…'
-      : placesLoading
+      : catalogError ? 'Place index unavailable.' : loadingChunks
         ? `Loading streets and buildings${progress ? ` · ${progress.complete}/${progress.total}` : '…'}`
         : tileFailures ? `${tileFailures} geographic tiles are still unavailable.` : '');
 
@@ -193,34 +290,47 @@ function App() {
         <RenderBoundary>
           <div className="absolute inset-0" role="region" aria-label="Interactive 3D miniature of Pokhara">
             <Suspense fallback={<p className="notice" role="status">Loading the 3D scene…</p>}>
-              <Scene terrain={terrain} chunks={chunks} reset={reset} selected={selected}
+              <Scene hour={layers.cycle?hour:night?22:10} route={route} obstacles={obstacles} player={player} vehicle={vehicle} terrain={terrain} chunks={chunks} reset={reset} selected={selected}
                 onSelect={choosePlace} mode={mode} layers={layers} input={input}
-                night={night} weather={weather} shareView={shareView} cameraCommand={cameraCommand} spatial={spatial} />
+                reportFocus={reportFocus} night={night} weather={weather} shareView={shareView} cameraCommand={cameraCommand} spatial={spatial} />
             </Suspense>
           </div>
         </RenderBoundary>
       )}
-      <header className="brand absolute left-4 top-4 sm:left-6 sm:top-6">
-        <span lang="ne">सानो पोखरा</span>
-        <h1>Tiny Pokhara</h1>
-      </header>
       {status && (
         <div className={terrain ? 'tile-status' : 'notice'} role="status">
           <p>{status}</p>
           {retryAvailable && <button type="button" onClick={retry}>Retry</button>}
         </div>
       )}
-      <Explorer places={places} placesLoading={placesLoading} placesIncomplete={placesIncomplete} detail={detail} onSelect={choosePlace} onClose={() => { setDetail(null); setSelected(null); }}
+      <Explorer route={route} directions={version?directions:null} vehicle={vehicle} setVehicle={setVehicle} places={places} placesLoading={placesLoading} placesIncomplete={placesIncomplete} detail={detail} onSelect={choosePlace} onClose={() => { routeId.current++;setRoute(null);setDetail(null); setSelected(null); }}
         mode={mode} setMode={changeMode} input={input} reset={resetCamera} layers={layers} setLayers={setLayers}
-        weather={weather} night={night} setNight={() => setLightOverride(!night)} traversalReady={traversalReady} sceneAvailable={Boolean(terrain)} shareView={shareView} cameraCommand={cameraCommand} />
-      <footer className="attribution absolute bottom-0 right-0">
-        <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>
-        <a href="https://openfreemap.org/">OpenFreeMap</a>
-        <a href="https://openmaptiles.org/">© OpenMapTiles</a>
-        <a href="https://mapterhorn.com/attribution/">Elevation sources</a>
-      </footer>
+        weather={weather} night={night} setNight={() => {setLayers(prev=>({...prev,cycle:false}));setLightOverride(!night);}} traversalReady={traversalReady} sceneAvailable={Boolean(terrain)} shareView={shareView} cameraCommand={cameraCommand} />
+      <Credits local={Boolean(version)} />
     </main>
   );
 }
 
 createRoot(document.querySelector('#root')).render(<App />);
+
+function Credits({local}){
+  const [expanded,setExpanded]=useState(false);
+  const [initial,setInitial]=useState(true);
+  useEffect(()=>{
+    const timer=window.setTimeout(()=>setInitial(false),8000);
+    return ()=>window.clearTimeout(timer);
+  },[]);
+  return <aside className="credits">
+    {initial && !expanded && <a className="credit-start" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>}
+    {expanded && <div id="map-credits">
+      <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a>
+      {local?<><a href="https://download.geofabrik.de/asia/nepal.html">Geofabrik</a><a href="/city/manifest.json">City dataset</a></>:
+        <><a href="https://openfreemap.org/">OpenFreeMap</a><a href="https://openmaptiles.org/">© OpenMapTiles</a></>}
+      <a href="https://mapterhorn.com/attribution/">Mapterhorn elevation sources</a>
+      <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Tilezen fallback</a>
+      <a href="https://open-meteo.com/">Weather by Open-Meteo</a>
+    </div>}
+    <button type="button" aria-label="Map information and credits" aria-expanded={expanded}
+      onClick={()=>{setInitial(false);setExpanded(v=>!v);}}>ⓘ</button>
+  </aside>;
+}

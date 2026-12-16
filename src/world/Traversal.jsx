@@ -1,5 +1,6 @@
+import { Actors } from './Actors.jsx';
 import { useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Vector3 } from 'three';
 import { advanceMovement, movementHeight } from '../geo/movement.js';
 import { parseView } from '../geo/view.js';
@@ -9,26 +10,7 @@ import { traversalStart } from '../geo/traversal.js';
 const keys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'KeyQ', 'KeyE', 'Space', 'ShiftLeft', 'ShiftRight']);
 
 function Transport({ mode }) {
-  if (mode === 'Walk') return (
-    <>
-      <mesh position={[0, 1.45, 0]}><sphereGeometry args={[.27, 16, 10]} /><meshStandardMaterial color="#ba7956" /></mesh>
-      <mesh position={[0, 1.78, 0]}><cylinderGeometry args={[.28, .33, .24, 6]} /><meshStandardMaterial color="#9b4258" /></mesh>
-      <mesh position={[0, .92, 0]}><capsuleGeometry args={[.31, .36, 4, 10]} /><meshStandardMaterial color="#508a7a" /></mesh>
-      {[-.15, .15].map(x => <mesh key={x} position={[x, .29, 0]}>
-        <capsuleGeometry args={[.11, .35, 4, 8]} /><meshStandardMaterial color="#293b4a" />
-      </mesh>)}
-      <mesh position={[0, .98, -.28]}><boxGeometry args={[.45, .42, .27]} /><meshStandardMaterial color="#e0ac5f" /></mesh>
-    </>
-  );
-  if (mode === 'Drive') return (
-    <>
-      <mesh position={[0, .68, 0]}><boxGeometry args={[1.9, .68, 4.15]} /><meshStandardMaterial color="#ad5841" /></mesh>
-      <mesh position={[0, 1.24, -.35]}><boxGeometry args={[1.55, .58, 2.1]} /><meshStandardMaterial color="#71898e" /></mesh>
-      {[-1, 1].flatMap(x => [-1.27, 1.27].map(z => <mesh key={`${x}:${z}`} position={[x, .36, z]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[.35, .35, .28, 14]} /><meshStandardMaterial color="#252b2b" />
-      </mesh>))}
-    </>
-  );
+  if (mode==='Walk' || mode==='Drive') return null;
   if (mode === 'Sail') return (
     <>
       <mesh position={[0, .15, 0]} scale={[1, .21, 2.85]}>
@@ -51,8 +33,11 @@ function Transport({ mode }) {
   );
 }
 
-export function Traversal({ mode, terrain, spatial, onFocus, input }) {
+export function Traversal({ obstacles,player,vehicle,night,mode, terrain, spatial, onFocus, input }) {
+  const [firstPerson,setFirstPerson]=useState(false);
+  const [actors]=useState(()=>[{seed:87291,x:0,y:0,z:0,heading:0,phase:0,stride:0,hidden:true}]);
   const model = useRef(null);
+  const beams = useRef(null);
   const pressed = useRef(new Set());
   const camera = useThree(state => state.camera);
   const canvas = useThree(state => state.gl.domElement);
@@ -65,7 +50,10 @@ export function Traversal({ mode, terrain, spatial, onFocus, input }) {
 
   useEffect(() => {
     function keydown(event) {
-      if (event.target.closest?.('input, select, textarea, button') || !keys.has(event.code)) return;
+      if (event.target.closest?.('input, select, textarea, button, summary, [contenteditable]') ||
+          document.querySelector('details[open]:not(.credits), .results, .vehicle-choices') || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.code==='KeyV' && !event.repeat && mode==='Walk') setFirstPerson(v=>!v);
+      if (!keys.has(event.code)) return;
       event.preventDefault();
       pressed.current.add(event.code);
     }
@@ -96,6 +84,9 @@ export function Traversal({ mode, terrain, spatial, onFocus, input }) {
     window.addEventListener('keydown', keydown);
     window.addEventListener('keyup', keyup);
     window.addEventListener('blur', blur);
+    const onFocusIn = event => { if(!event.target.closest?.('.movement')) blur(); };
+    window.addEventListener('focusin', onFocusIn);
+    window.addEventListener('city-pause',blur);
     canvas.addEventListener('pointerdown', startLook);
     window.addEventListener('pointermove', moveLook);
     window.addEventListener('pointerup', endLook);
@@ -104,6 +95,8 @@ export function Traversal({ mode, terrain, spatial, onFocus, input }) {
       window.removeEventListener('keydown', keydown);
       window.removeEventListener('keyup', keyup);
       window.removeEventListener('blur', blur);
+      window.removeEventListener('focusin',onFocusIn);
+      window.removeEventListener('city-pause',blur);
       canvas.removeEventListener('pointerdown', startLook);
       window.removeEventListener('pointermove', moveLook);
       window.removeEventListener('pointerup', endLook);
@@ -116,7 +109,9 @@ export function Traversal({ mode, terrain, spatial, onFocus, input }) {
     const dt = Math.min(elapsed, .075);
     if (!location.current) {
       const view = parseView(window.location.hash);
-      const start = traversalStart(mode, spatial, view && project(view.coordinates));
+      const previous=player.current;
+      const start = traversalStart(mode, spatial,previous?[previous.x,previous.z]:view && project(view.coordinates));
+      if (mode==='Walk' && !spatial.covered(start.x,start.z)) return;
       if (!start) return;
       location.current = { ...start, altitude: terrain.heightAt(start.x, start.z) + 140, speed: 0, sideSpeed: 0, climb: 0 };
       target.current.copy(camera.getWorldDirection(chase.current).multiplyScalar(20).add(camera.position));
@@ -133,6 +128,7 @@ export function Traversal({ mode, terrain, spatial, onFocus, input }) {
       steer: mode === 'Walk' ? 0 : arrows + (mode === 'Fly' ? 0 : lateral),
       vertical: Number(down('KeyE')) - Number(down('KeyQ')),
       brake: down('Space'),
+      vehicle, obstacles:obstacles.current,
       boost: down('ShiftLeft', 'ShiftRight'),
     }, dt, terrain, spatial, spatial.covered);
     if (mode === 'Walk') state.heading -= arrows * dt * 1.6;
@@ -142,25 +138,46 @@ export function Traversal({ mode, terrain, spatial, onFocus, input }) {
     const bob = mode === 'Sail' ? .065 * Math.sin(time.current * 2.2) : 0;
     model.current.position.set(state.x, y + bob, state.z);
     model.current.rotation.set(0, state.heading, mode === 'Sail' ? bob * .5 : 0);
-    model.current.visible = mode !== 'Walk';
+    const avatar=actors[0];
+    avatar.stride+=(Math.min(1,Math.hypot(state.speed,state.sideSpeed)/1.55)-avatar.stride)*(1-Math.exp(-dt*9));
+    avatar.phase+=mode==='Drive'?dt*state.speed/.32:dt*(2+avatar.stride*5+Math.max(0,Math.abs(state.speed)-1.6)*1.5);
+    avatar.roll=mode==='Drive' && vehicle!=='Car'?Math.min(1,Math.abs(state.speed)/5)*(lateral+arrows)*.19:0;
+    Object.assign(avatar,{hidden:firstPerson,role:'player',kind:mode==='Drive'?vehicle:'Walk',x:state.x,y,z:state.z,heading:state.heading});
+    player.current={x:state.x,z:state.z,heading:state.heading};
+    if(beams.current){
+      beams.current.position.set(state.x+Math.sin(state.heading)*2,y+1,state.z+Math.cos(state.heading)*2);
+      beams.current.target.position.set(state.x+Math.sin(state.heading)*14,y,state.z+Math.cos(state.heading)*14);
+      beams.current.target.updateMatrixWorld();
+    }
 
-    if (!lastFocus.current || Math.hypot(state.x - lastFocus.current[0], state.z - lastFocus.current[1]) > 400) {
+    if (!lastFocus.current || Math.hypot(state.x - lastFocus.current[0], state.z - lastFocus.current[1]) > 55) {
       lastFocus.current = [state.x, state.z];
       onFocus(lastFocus.current);
     }
     const dx = Math.sin(state.heading), dz = Math.cos(state.heading);
-    const distance = mode === 'Fly' ? 36 : mode === 'Walk' ? 0 : 11;
-    const eye = mode === 'Walk' ? 1.66 : Math.max(3.5, distance * .32);
-    chase.current.set(state.x - dx * distance, y + eye, state.z - dz * distance);
+    const distance = mode === 'Fly' ? 36 : mode === 'Walk' ? firstPerson?0:5.85 : vehicle==='Car' ? 10.5 : 7.8;
+    const eye = mode === 'Walk' ? firstPerson?1.66:2.55 : Math.max(3.5, distance * .32);
+    let clear=distance;
+    if (mode==='Walk'||mode==='Drive') {
+      for(let step=.5;step<=distance;step+=.5) {
+        if(spatial.blocksBuilding(state.x-dx*step,state.z-dz*step,.22,eye)) { clear=step-.5; break; }
+      }
+      if(mode==='Walk' && clear<1) avatar.hidden=true;
+    }
+    chase.current.set(state.x - dx * clear, y + eye, state.z - dz * clear);
     const ground = terrain.heightAt(chase.current.x, chase.current.z);
     chase.current.y = Math.max(chase.current.y, ground + 1.45);
     const blend = 1 - Math.exp(-dt * (mode === 'Walk' ? 16 : 7));
     camera.position.lerp(chase.current, blend);
     camera.position.y = Math.max(camera.position.y, terrain.heightAt(camera.position.x, camera.position.z) + 1.35);
-    chase.current.set(state.x + dx * 14, y + (mode === 'Walk' ? eye : 1) + Math.tan(look.current.pitch) * 14, state.z + dz * 14);
+    chase.current.set(state.x + dx * 5, y + (mode === 'Walk' ? firstPerson?1.66:.37 : .22) + Math.tan(look.current.pitch) * 8, state.z + dz * 5);
     target.current.lerp(chase.current, blend);
     camera.lookAt(target.current);
   });
 
-  return <group ref={model}><Transport mode={mode} /></group>;
+  return <>
+    {night && mode==='Drive' && <spotLight ref={beams} color="#fff3d7" distance={33} intensity={165} angle={.55} penumbra={.47}/>}
+    <group ref={model}><Transport mode={mode} /></group>
+    {(mode==='Walk'||mode==='Drive') && <Actors actors={actors} night={night} shadows/>}
+  </>;
 }

@@ -56,7 +56,7 @@ export function elevationAtTilePoint(images, zoom, tileX, tileY) {
     + (sample(left, top + 1) * (1 - u) + sample(left + 1, top + 1) * u) * v;
 }
 
-export async function createTerrain(signal) {
+export async function createTerrain(signal, local = false) {
   const [minX, minZ, maxX, maxZ] = projectedBounds(bounds);
   const corners = [[minX, minZ], [minX, maxZ], [maxX, minZ], [maxX, maxZ]]
     .map(([x, z]) => unproject(x, z));
@@ -67,7 +67,14 @@ export async function createTerrain(signal) {
     Math.max(...corners.map(([, lat]) => lat)) + 0.001,
   ];
   const images = new Map();
+  const index = local ? await fetchTile('/elevation/index.json',signal).then(r => r.json()).catch(() => null) : null;
   await loadTiles(tilesInBounds(coverage, elevationZoom), 5, async tile => {
+    if (index?.[tile.id]) {
+      try {
+        images.set(tile.id,await readElevation(tile,'/elevation/' + index[tile.id],signal));
+        return;
+      } catch { signal.throwIfAborted(); }
+    }
     try {
       images.set(tile.id, await readElevation(tile, elevationTiles, signal));
     } catch (primaryError) {
@@ -104,4 +111,28 @@ export async function createTerrain(signal) {
   return { minX, minZ, maxX, maxZ, columns, rows, dx, dz, heights,
     heightAt: createHeightSampler({ minX, minZ, columns, rows, dx, dz, heights }),
   };
+}
+
+// A separate coarse DEM for the northern skyline, never used for collisions.
+export async function northernTerrain(signal) {
+  const area=[83.45,28.285,84.55,28.88];
+  const images=new Map();
+  const index=await (await fetchTile('/elevation/index.json',signal)).json();
+  await loadTiles(tilesInBounds(area,9),3,async tile=>{
+    if(!index[tile.id]) throw Error('Missing mountain tile');
+    images.set(tile.id,await readElevation(tile,'/elevation/'+index[tile.id],signal));
+  },signal);
+  const [minX,minZ,maxX]=projectedBounds(area);
+  const maxZ=projectedBounds(bounds)[1];
+  const columns=310,rows=190,dx=(maxX-minX)/columns,dz=(maxZ-minZ)/rows;
+  const heights=new Float32Array((columns+1)*(rows+1));
+  for(let j=0;j<=rows;j++){
+    if(j%30===0) await new Promise(resolve=>setTimeout(resolve,0));
+    signal.throwIfAborted();
+    for(let i=0;i<=columns;i++){
+      const [x,y]=tilePoint(unproject(minX+i*dx,minZ+j*dz),9);
+      heights[j*(columns+1)+i]=elevationAtTilePoint(images,9,x,y)-elevationDatum;
+    }
+  }
+  return {heights,columns,rows,minX,minZ,dx,dz};
 }

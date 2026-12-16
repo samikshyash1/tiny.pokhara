@@ -1,14 +1,23 @@
-import { bridgeHeightAt, roadWidth } from './features.js';
+import { direction } from './roadGraph.js';
+import { roadSurface, roadWidth } from './features.js';
 import { waterSurfaceAt } from './water.js';
 
 const settings = {
-  Walk: { speed: 4.8, response: 11, radius: .38, clearance: 1.85 },
+  Walk: { speed: 1.52, response: 11, radius: .38, clearance: 1.85 },
+  Motorcycle: { speed: 20, response: 3.7, radius:.43, clearance:1.9 },
+  Scooter: { speed: 15, response: 3.1, radius:.4, clearance:1.85 },
   Drive: { speed: 23, response: 2.8, radius: .95, clearance: 1.7 },
   Sail: { speed: 11, response: 2.3, radius: 1.05 },
   Fly: { speed: 72, response: 2.8, radius: 0 },
 };
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const angleDelta = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+
+export function sidewalkHeight(road,distance){
+  if (!road.tags?.sidewalk?.match(/^(both|yes)$/)) return 0;
+  const offset=distance-roadWidth(road)/2;
+  return offset>=0 && offset<1.36?.15:0;
+}
 
 function bridgeAt(spatial, x, z) {
   const match = spatial.nearestRoad(x, z, 11, true);
@@ -22,12 +31,14 @@ export function movementHeight(mode, state, terrain, spatial) {
     const water = spatial.waterAt(x, z);
     if (water) return waterSurfaceAt(water, terrain, x, z) + .16;
   }
-  const bridge = bridgeAt(spatial, x, z);
-  return bridge ? bridgeHeightAt(terrain, bridge.road.points, bridge.t) : terrain.heightAt(x, z) + .05;
+  const match = spatial.nearestRoad(x,z,20,true);
+  const step=match && sidewalkHeight(match.road,match.distance);
+  return match && (step || match.distance <= roadWidth(match.road)/2)
+    ? roadSurface(terrain,match.road,match.t,x,z)+step : terrain.heightAt(x,z)+.03;
 }
 
 export function advanceMovement(mode, state, input, dt, terrain, spatial, covered = () => true) {
-  const config = settings[mode];
+  const config = mode==='Drive' ? settings[input.vehicle]??settings.Drive : settings[mode];
   const isWalk = mode === 'Walk';
   const isFly = mode === 'Fly';
   const response = 1 - Math.exp(-config.response * dt);
@@ -37,10 +48,10 @@ export function advanceMovement(mode, state, input, dt, terrain, spatial, covere
   const right = isWalk || isFly ? input.strafe : 0;
   const normalized = forward && right ? Math.SQRT1_2 : 1;
   const desired = (braking ? 0 : forward) * config.speed * normalized
-    * (isFly && input.boost ? 1.85 : mode === 'Drive' && forward < 0 ? .4 : 1);
+    * (isWalk && input.boost ? 2.55 : isFly && input.boost ? 1.85 : mode === 'Drive' && forward < 0 ? .4 : 1);
   state.speed += (desired - state.speed) * (braking ? 1 - Math.exp(-9 * dt) : response);
   const steerScale = mode === 'Drive' ? Math.min(1, Math.abs(state.speed) / 2) * Math.sign(state.speed) : 1;
-  if (!isWalk) state.heading -= steering * dt * (isFly ? 1.05 : 1.85) * steerScale;
+  if (!isWalk) state.heading -= steering * dt * (isFly ? 1.05 : mode==='Drive' && input.vehicle==='Scooter' ? 2.2 : 1.85) * steerScale;
   state.sideSpeed += (right * config.speed * normalized - state.sideSpeed) * response;
   if (isFly) {
     state.climb += (input.vertical * 55 - state.climb) * response;
@@ -70,10 +81,14 @@ export function advanceMovement(mode, state, input, dt, terrain, spatial, covere
       state.x = x;
       state.z = z;
     } else if (mode === 'Drive') {
-      const road = spatial.nearestRoad(x, z, 10);
-      if (!road || road.distance > roadWidth(road.road) / 2 + .75
+      const road = spatial.nearestRoad(x, z, 15, false, input.vehicle);
+      const way = direction(road?.road.tags??{},input.vehicle);
+      const points = road?.road.points;
+      const wrongWay = way && way*((points[1][0]-points[0][0])*dx+(points[1][1]-points[0][1])*dz)<-1e-5;
+      if (!road || wrongWay || !covered(x,z) || road.distance > roadWidth(road.road) / 2 + .75
         || (!road.road.bridge && spatial.waterAt(x, z))
-        || spatial.blocksBuilding(x, z, config.radius, config.clearance)) {
+        || spatial.blocksBuilding(x, z, config.radius, config.clearance)
+        || input.obstacles?.some(p=>Math.hypot(p.x-x,p.z-z)<config.radius+(p.kind==='Car'?1.65:.68))) {
         state.speed = 0;
         break;
       }

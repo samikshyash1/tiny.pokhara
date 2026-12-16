@@ -39,7 +39,7 @@ function readLayer(tile, name, address, chunk, visit) {
   for (let index = 0; index < (layer?.length ?? 0); index++) {
     try {
       const feature = layer.feature(index);
-      visit(feature.toGeoJSON(x, y, zoom).geometry, feature.properties);
+      visit(feature.toGeoJSON(x, y, zoom).geometry, feature.properties, feature.id);
     } catch (error) {
       // An invalid OSM feature should not discard every valid feature in this tile.
       if (!chunk.skipped++) console.warn('Invalid map feature in', chunk.id, name, error);
@@ -87,10 +87,10 @@ async function readChunk(tile, signal, template) {
       });
     }
   });
-  readLayer(data, 'transportation', tile, chunk, (geometry, properties) => {
+  readLayer(data, 'transportation', tile, chunk, (geometry, properties, sourceId) => {
     if (properties.brunnel === 'tunnel' || ['rail', 'transit', 'ferry', 'aerialway'].includes(properties.class)) return;
     for (const points of lineSegments(geometry, [west, south, east, north])) {
-      chunk.roads.push({ points, kind: properties.class, subclass: properties.subclass, name: properties['name:en'] ?? properties.name, bridge: properties.brunnel === 'bridge' });
+      chunk.roads.push({ points, tags:properties, tileFeatureId:sourceId, kind: properties.class, subclass: properties.subclass, name: properties['name:en'] ?? properties.name, bridge: properties.brunnel === 'bridge' });
     }
   });
   const namedRoads = new Map();

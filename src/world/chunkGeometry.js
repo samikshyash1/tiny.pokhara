@@ -1,8 +1,9 @@
+import { roofType, styleFor } from './architecture.js';
 import {
   BufferGeometry, Color, Float32BufferAttribute, Path, Shape, ShapeGeometry, ShapeUtils, Vector2,
 } from 'three';
 import { waterSurfaceAt } from '../geo/water.js';
-import { bridgeHeightAt, ribbonSteps, roadWidth } from '../geo/features.js';
+import { roadSurface, roadLift, ribbonSteps, roadWidth } from '../geo/features.js';
 
 function shapeFor(rings) {
   const trace = (path, ring) => {
@@ -49,9 +50,11 @@ export function buildingGeometry(buildings, terrain) {
     const palette = hash % wallColors.length;
     const mappedColour = typeof colour === 'string' && (/^#(?:[a-f\d]{3}|[a-f\d]{6})$/i.test(colour)
       || Object.hasOwn(Color.NAMES, colour.toLowerCase()));
-    const wall = mappedColour ? new Color(colour) : wallColors[palette];
-    const base = mappedColour ? wall.clone().multiplyScalar(.83) : baseColors[palette];
-    const roof = roofColors[hash % roofColors.length];
+    const style = styleFor(building);
+    const wall = mappedColour ? new Color(colour) : style.wall ? new Color(style.wall) : wallColors[palette];
+    const base = mappedColour || style.wall ? wall.clone().multiplyScalar(.83) : baseColors[palette];
+    const mappedRoof = building.tags?.['roof:colour'];
+    const roof = /^#[a-f0-9]{6}$/i.test(mappedRoof) ? new Color(mappedRoof) : roofColors[hash % roofColors.length];
     let grade = -Infinity;
     for (const [px, pz] of rings[0]) grade = Math.max(grade, terrain.heightAt(px, pz));
     const bottom = grade + minHeight;
@@ -72,7 +75,7 @@ export function buildingGeometry(buildings, terrain) {
     const rectangular = size.length === 4 && Math.min(...size) > 4 && Math.max(...size) < 35
       && Math.abs(size[0] - size[2]) < .4 && Math.abs(size[1] - size[3]) < .4
       && Math.abs(Math.hypot(points[2][0] - points[0][0], points[2][1] - points[0][1]) - Math.hypot(size[0], size[1])) < .4;
-    if (rectangular && !cutEdges.length && minHeight === 0 && hash % 4 === 0 && height > 4) {
+    if (rectangular && !cutEdges.length && minHeight === 0 && roofType(building,hash) === 'gabled' && height > 4) {
       const index = size[0] >= size[1] ? 0 : 1;
       const [a, b, c, d] = [0, 1, 2, 3].map(i => points[(index + i) % 4]);
       const left = [(a[0] + d[0]) / 2, (a[1] + d[1]) / 2];
@@ -143,6 +146,8 @@ const roadColors = Object.fromEntries(Object.entries({
   path: '#d3c3a2', bridge: '#a09b91', runway: '#696d69', taxiway: '#717672', default: '#b5aa9b',
 }).map(([key, value]) => [key, new Color(value)]));
 
+roadColors.asphalt = new Color('#505359');
+roadColors.paved = new Color('#726d69');
 const riverWidths = { river: 5, canal: 3.5, stream: 2, drain: 1 };
 
 export function ribbonGeometry(features, terrain, water = false) {
@@ -164,6 +169,7 @@ export function ribbonGeometry(features, terrain, water = false) {
   }
   for (const [index, feature] of features.entries()) {
     const { points, kind, bridge } = feature;
+    const surface = roadColors[feature.tags?.surface] ? feature.tags.surface : kind;
     const [[ax, az], [bx, bz]] = points;
     const dx = bx - ax;
     const dz = bz - az;
@@ -180,7 +186,7 @@ export function ribbonGeometry(features, terrain, water = false) {
     const point = (t, side) => {
       const x = ax + dx * t + ox * side;
       const z = az + dz * t + oz * side;
-      const y = bridge ? bridgeHeightAt(terrain, points, t) : terrain.heightAt(x, z) + (water ? 1 : .45);
+      const y = water ? terrain.heightAt(x,z) + 1 : roadSurface(terrain,feature,t,x,z);
       return [x, y, z];
     };
     let left = point(0, 1);
@@ -189,7 +195,7 @@ export function ribbonGeometry(features, terrain, water = false) {
       const nextLeft = point(step / steps, 1);
       const nextRight = point(step / steps, -1);
       vertices.push(...left, ...nextLeft, ...right, ...right, ...nextLeft, ...nextRight);
-      addColors(6, kind, bridge);
+      addColors(6, surface, bridge);
       left = nextLeft;
       right = nextRight;
     }
@@ -206,7 +212,7 @@ export function ribbonGeometry(features, terrain, water = false) {
     const az = a.z - a.dx * a.width * side;
     const bx = b.x - b.dz * b.width * side;
     const bz = b.z + b.dx * b.width * side;
-    const point = (x, z) => [x, terrain.heightAt(x, z) + .45, z];
+    const point = (x, z) => [x, terrain.heightAt(x, z) + roadLift, z];
     const first = point(ax, az);
     const second = point(bx, bz);
     vertices.push(...point(a.x, a.z), ...(side > 0 ? first : second), ...(side > 0 ? second : first));
@@ -218,7 +224,15 @@ export function ribbonGeometry(features, terrain, water = false) {
   if (geometry) {
     geometry.userData.featureEnds = featureEnds;
     geometry.userData.featureIndices = featureIndices;
-    if (!water) geometry.setAttribute('color', new Float32BufferAttribute(colorValues, 3));
+    if (!water) {
+      geometry.setAttribute('color', new Float32BufferAttribute(colorValues, 3));
+      const uv=new Float32Array(vertices.length/3*2);
+      for(let i=0,j=0;i<vertices.length;i+=3){
+        uv[j++]=vertices[i]/5;
+        uv[j++]=vertices[i+2]/5;
+      }
+      geometry.setAttribute('uv',new Float32BufferAttribute(uv,2));
+    }
   }
   return geometry;
 }

@@ -1,6 +1,10 @@
 # Tiny Pokhara · सानो पोखरा
 
-Tiny Pokhara is an explorable miniature of Pokhara rendered with React Three Fiber. The opening camera looks over central Pokhara and Phewa Lake from Lakeside. Explore supports orbit, pan, tilt and zoom. Camera gestures and place focusing update the URL, and **View controls → Copy view link** shares the current view. Legacy `#view=zoom/latitude/longitude/bearing/pitch` links remain supported. **Reset view** returns to the opening view.
+The default scene opens in Walk on Lakeside Road. Use WASD and mouse or touch look, Shift to run, V to toggle first person, and Escape to dismiss menus. Drive offers a motorcycle, scooter and car. Explore supports orbit, zoom, layer controls, favorites and shared camera URLs. Existing #view links open in Explore.
+
+Search loads the full snapshot independently from visible tiles. Select a destination to preview walking or driving routes from your prior position. Distances cover the graph only. The two gaps indicate the distance to the nearest graph nodes. Travel time uses fixed estimates of 1.4 m/s walking and 6.9 m/s driving. This is a simulation with incomplete access data.
+
+See [geography and limitations](docs/geography.md) and [data licensing](public/city/README.md). Use the map information button for credits.
 
 ## Run
 
@@ -14,21 +18,13 @@ npm test
 npm run build
 ```
 
-The 3D scene needs WebGL 2 and access to the geographic tile hosts. Landmark search and information remain available without WebGL. The Vercel configuration builds the Vite project and serves `dist`.
+The 3D scene needs WebGL 2 and the bundled public assets. Landmark search and information remain available without WebGL. The Vercel configuration builds the Vite project and serves `dist`.
 
-## Geography and architecture
 
-- [OpenStreetMap](https://www.openstreetmap.org/copyright) supplies the building footprints, roads, lake outlines, waterways, aeroways and woodland polygons through [OpenFreeMap's OpenMapTiles vector service](https://github.com/hyperknot/openfreemap/blob/main/README.md). A background worker decodes and clips tile buffers, projects the geometries, and streams bounded chunks, starting near the linked viewpoint or Lakeside Road.
-- [Mapterhorn](https://mapterhorn.com/data-access/) supplies Terrarium elevation tiles, with [Tilezen on AWS](https://registry.opendata.aws/terrain-tiles/) as a fallback. The terrain uses a 33 m grid when all downloaded elevation tiles support it and a 42 m grid with lower-resolution tiles. The elevation sampler blends adjacent tile edge samples. Roads and foundations use the same terrain sampler.
-- [Geofabrik's Nepal extract](https://download.geofabrik.de/asia/nepal.html) is an option for a future reproducible, self-hosted dataset with access to raw OSM tags. [Overture Buildings](https://docs.overturemaps.org/guides/buildings/) can supplement coverage after deduplicating overlaps and preserving source attribution.
-- [src/geo/config.js](src/geo/config.js) defines the WGS84 anchor and coverage. [src/geo](src/geo) handles source ingestion and projection to local UTM metres. [src/world](src/world) converts features into Three.js geometry and manages the camera and rendering. Buildings share one geometry per tile. Nearby façades use procedural windows and distant buildings use simple shading. Building picks resolve the exact feature by triangle range. Terrain picks traverse the heightfield grid.
+## Validation
 
-Building details distinguish tagged heights, tileset render heights, floor-count estimates and footprint-based height estimates. The latter use simple area bands when the tileset height is indistinguishable from its default. Building colors and outline suppression use the tileset attributes where available. Roof shapes, façade finishes, tree placement within mapped woods, road widths, and bridge decks are visual approximations. Identified Phewa and Begnas tile polygons use approximate published elevations of [742 m](https://www.mdpi.com/2073-4441/17/2/238) and [650 m](https://www.mdpi.com/2673-4834/2/2/16). Other water polygons follow the elevation mesh. Caves and Seti Gorge use sourced surface markers because the terrain grid cannot resolve cave interiors or the narrowest parts of the gorge. The displayed extent is the project coverage area.
+Run `npm test`, `npm run lint` and `npm run build`. For the optional offline browser check, install Playwright for Python and Chrome locally, create the ignored data directory and run `python3 scripts/smoke.py` after building. Weather requests are intentionally blocked in this test.
 
-## Rendering and traversal
+## Loading
 
-The 3D renderer loads separately from the interface and in parallel with geographic requests. Building geometry is batched by tile, distant building materials omit façade detail, and forest tree instances share mesh and material resources. Explore renders on demand by default. Enable **Animate clouds and water** for moving clouds and subtle surface ripples. Enable **Shadows** for nearby buildings and landmarks during daytime.
-
-Click terrain, a building, a road, water, or a landmark to focus on it and display its details. Use search to jump to named places, and save frequently visited locations from their cards.
-
-Walk uses WASD and mouse or touch look. Drive uses WASD and Space to brake. Sail uses WASD, and hull checks keep the boat on mapped water. Fly uses WASD, Q/E for altitude, and Shift to boost. Drive prefers a nearby road and falls back to Lakeside. Sail starts near Lakeside on Phewa Lake. Walk waits for mapped collision data and can start near the Explore target. Flight can start from the Explore target.
+The versioned geographic snapshot is served from public/city. Missing manifests or ?legacy select the older OpenFreeMap vector loader. City and skyline elevation tiles are served locally with remote elevation fallback for the city. Weather and optional photos require network access. The View menu provides environmental controls. Disable pedestrians and traffic, rain and animation for on-demand Explore rendering.

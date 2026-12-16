@@ -1,5 +1,6 @@
 export const origin = [83.9856, 28.2096];
-export const openingFocus = [83.9588, 28.2117];
+// Representative point on OSM way 591300125, Lakeside Road.
+export const openingFocus = [83.9571960686662, 28.21133434286107];
 export const bounds = [83.918, 28.153, 84.124, 28.302];
 export const vectorZoom = 14;
 export const elevationZoom = 12;

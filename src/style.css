@@ -24,7 +24,7 @@ button:hover, button[aria-pressed="true"] { background: #e4d7b8; }
 button:disabled { opacity: .46; cursor: default; }
 :where(button, input, a, select, summary, canvas):focus-visible { outline: 2px solid #80561e; outline-offset: 2px; }
 
-.brand, .notice, .place-card, .place-search, .mode-bar, .tile-status,
+.notice, .place-card, .place-search, .mode-bar, .tile-status,
 .world-options, .camera-actions, .movement, .mode-hint, .scene-pin, .option-panel {
   color: var(--ink);
   background: var(--paper);
@@ -32,13 +32,13 @@ button:disabled { opacity: .46; cursor: default; }
   border-radius: .75rem;
   box-shadow: var(--shadow);
 }
-.brand { padding: .42rem .72rem .51rem; z-index: 10; }
-.brand span { font-size: .74rem; color: var(--muted); }
-.brand h1 { font: 600 clamp(1.05rem, 2.1vw, 1.45rem)/1.06 Georgia, serif; white-space: nowrap; }
+
+
+
 .notice { position: absolute; left: 50%; top: 50%; translate: -50% -50%; padding: .85rem 1rem; width: max-content; max-width: 85%; text-align: center; }
 .notice button { margin-top: .5rem; }
 .place-search {
-  position: absolute; z-index: 15; top: var(--edge); left: 50%; translate: -50% 0;
+  position: absolute; z-index: 15; top: var(--edge); left: var(--edge);
   padding: .28rem; width: min(32rem, 41vw); font-size: .87rem;
 }
 .place-search form { display: flex; gap: .28rem; }
@@ -99,8 +99,8 @@ main:has(.place-card) .tile-status { top: 5.2rem; bottom: auto; }
 .mode-hint { position: absolute; left: 50%; translate: -50% 0; bottom: 4.85rem; max-width: 90%; padding: .27rem .55rem; font-size: .72rem; text-align: center; }
 .movement { display: none; position: absolute; right: var(--edge); bottom: 5.25rem; z-index: 11; gap: .25rem; padding: .35rem; }
 .movement button { touch-action: none; min-height: 2.75rem; min-width: 2.6rem; }
-.attribution { display: flex; flex-wrap: wrap; justify-content: center; gap: .12rem .5rem; padding: .15rem .4rem; background: #fbf6eae8; font-size: .64rem; }
-.attribution a:hover { text-decoration: underline; }
+
+
 
 @media (pointer: coarse) {
   .movement { display: grid; grid-template-columns: repeat(2, auto); }
@@ -110,7 +110,7 @@ main:has(.place-card) .tile-status { top: 5.2rem; bottom: auto; }
 @media (max-width: 760px) {
   .place-search { top: 4.2rem; width: min(31rem, calc(100% - 2 * var(--edge))); }
   .place-search input, .place-search select { font-size: 1rem; }
-  .world-options { max-width: calc(100% - 9rem); gap: .18rem; font-size: .71rem; }
+  .world-options { max-width: calc(100% - 1.3rem); gap: .18rem; font-size: .71rem; }
   .world-options .weather { overflow: hidden; text-overflow: ellipsis; }
   .world-options .sound { min-width: max-content; padding-inline: .35rem; }
   .place-card { bottom: 5.25rem; max-height: 41dvh; }
@@ -118,10 +118,10 @@ main:has(.place-card) .tile-status { top: 5.2rem; bottom: auto; }
   .tile-status { max-width: calc(100% - 5.4rem); }
   main:has(.place-card) .tile-status { top: 7.7rem; }
   main:not([data-mode="Explore"]) .tile-status { bottom: 13.4rem; }
-  .attribution { width: 100%; }
+
 }
 @media (max-width: 380px) {
-  .brand { left: .65rem; top: .65rem; }
+
   .world-options .weather { display: none; }
   .mode-bar { gap: .14rem; }
   .mode-bar button { min-width: 0; padding-inline: .55rem; }
@@ -131,4 +131,24 @@ main:has(.place-card) .tile-status { top: 5.2rem; bottom: auto; }
   .place-card img { max-height: 4rem; }
   .option-panel { max-height: 50dvh; }
   .camera-actions { bottom: 3rem; }
+}
+
+.vehicle-choices { position:absolute; display:flex; gap:.25rem; left:50%; bottom:110%; translate:-50% 0; padding:.4rem; background:var(--paper); border-radius:.75rem; box-shadow:var(--shadow); }
+
+.credits {position:absolute; z-index:12; left:var(--edge); bottom:1.8rem; display:flex; flex-direction:column; gap:.35rem; align-items:flex-start;}
+.credits button {font-size:1.18rem; background:var(--paper); box-shadow:var(--shadow);}
+.credits div {display:grid; gap:.3rem; padding:.68rem .85rem; font-size:.78rem; background:var(--paper); border-radius:.75rem; box-shadow:var(--shadow);}
+.credits a {text-decoration:underline; text-underline-offset:2px;}
+.directions {border-block:1px solid var(--line); padding:.5rem 0; margin:.4rem 0;}
+.directions button {font-size:.8rem;margin:.3rem .35rem 0 0;}
+@media(max-width:760px){
+  .credits {top:.8rem;bottom:auto;}
+  .credits div {position:absolute;top:3rem;left:0;width:max-content;max-width:90vw;}
+  .world-options {max-width:calc(100% - 4.5rem);}
+}
+
+.credit-start {padding:.34rem .55rem; background:var(--paper); border-radius:.5rem; font-size:.78rem;}
+@media(max-width:760px) {
+  .credit-start {position:absolute; top:6.85rem; left:0; width:max-content;}
+  .credits:has(div) {z-index:19;}
 }

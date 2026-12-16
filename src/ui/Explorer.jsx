@@ -4,6 +4,13 @@ import { condition } from '../weather.js';
 
 const modes = ['Explore', 'Walk', 'Drive', 'Sail', 'Fly'];
 const categories = {
+  Banks:/bank|atm/i,
+  Streets:/road|street/i,
+  Chowks:/square|junction|roundabout/i,
+  Neighborhoods:/neighbou?rhood|suburb|locality|village/i,
+  Markets:/market/i,
+  Cafes:/cafe/i,
+  Colleges:/college|university/i,
   Restaurants: /restaurant|cafe|fast.food|food_court/i,
   Hotels: /hotel|lodging|guest_house|hostel/i,
   Temples: /temple|shrine|worship|religion|stupa|monastery/i,
@@ -35,6 +42,7 @@ function Search({ places, placesLoading, placesIncomplete, onSelect }) {
 
   function choose(place) {
     onSelect(place);
+    document.activeElement?.blur();
     setOpen(false);
     setQuery('');
   }
@@ -44,7 +52,7 @@ function Search({ places, placesLoading, placesIncomplete, onSelect }) {
       <form onSubmit={event => { event.preventDefault(); if (results[0]) choose(results[0]); }}>
         <input type="search" aria-label="Search places" placeholder="Search Pokhara" value={query}
           onFocus={() => setOpen(true)} onChange={event => { setQuery(event.target.value); setOpen(true); }}
-          onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }} />
+          onKeyDown={event => { if(event.key==='Escape'){ event.stopPropagation(); setOpen(false); event.currentTarget.blur(); } }} />
         <select aria-label="Place category" value={category}
           onChange={event => { setCategory(event.target.value); setOpen(true); }}>
           <option value="">All places</option>
@@ -56,7 +64,7 @@ function Search({ places, placesLoading, placesIncomplete, onSelect }) {
         <div className="results">
           <button type="button" onClick={() => setOpen(false)}>Close results</button>
           {results.map(place => <button type="button" key={place.id ?? `${place.name}:${place.coordinates.join(',')}`} onClick={() => choose(place)}>
-            {place.name}<small>{place.category.replaceAll('_', ' ')}</small>
+            {place.name}<small>{place.category.replaceAll('_', ' ')}{place.address?' · '+place.address:''}</small>
           </button>)}
           {!results.length && <p role="status">{placesLoading ? 'Still loading mapped places…'
             : placesIncomplete ? 'No matches in the available places.' : 'No matching places.'}</p>}
@@ -66,7 +74,23 @@ function Search({ places, placesLoading, placesIncomplete, onSelect }) {
   );
 }
 
-export function Explorer({ places, placesLoading, placesIncomplete, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, night, setNight, traversalReady, sceneAvailable, shareView, cameraCommand }) {
+export function Explorer({ route,directions,vehicle,setVehicle,places, placesLoading, placesIncomplete, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, night, setNight, traversalReady, sceneAvailable, shareView, cameraCommand }) {
+  const [vehiclesOpen,showVehicles]=useState(false);
+  useEffect(()=>{
+    if(vehiclesOpen) window.dispatchEvent(new window.Event('city-pause'));
+    function dismiss(event) {
+      if(event.key!=='Escape') return;
+      if(vehiclesOpen) showVehicles(false);
+      else if(document.querySelector('.results')) {
+        document.querySelector('.results button')?.click();
+      } else if(document.querySelector('details[open]:not(.credits)')) {
+        document.querySelectorAll('details[open]:not(.credits)').forEach(panel=>panel.open=false);
+      } else if(detail) onClose();
+      document.querySelector('canvas[tabindex]')?.focus();
+    }
+    window.addEventListener('keydown',dismiss);
+    return ()=>window.removeEventListener('keydown',dismiss);
+  },[vehiclesOpen,detail,onClose]);
   const [controlMessage, setControlMessage] = useState('');
   const [sharedUrl, setSharedUrl] = useState('');
   const [favorites, setFavorites] = useState(() => {
@@ -166,6 +190,9 @@ export function Explorer({ places, placesLoading, placesIncomplete, detail, onSe
         <button className="close-detail" type="button" aria-label="Close place details" onClick={onClose}>×</button>
         <small>{detail.category.replaceAll('_', ' ')}</small>
         <h2>{detail.name}</h2>
+        {detail.width && <p>Width {detail.width} m · {detail.widthSource}</p>}
+        {detail.address && <p>{detail.address}</p>}
+        {detail.architecture && <p>{detail.architecture.family} · {detail.architecture.basis}. Facade details are illustrative.</p>}
         {detail.description && <p>{detail.description}</p>}
         {detail.image && <figure key={detail.image.url}>
           <img src={detail.image.url} alt={detail.name} loading="lazy"
@@ -177,6 +204,11 @@ export function Explorer({ places, placesLoading, placesIncomplete, detail, onSe
           : detail.heightSource === 'tileset' ? 'Rendered height from map tiles'
             : detail.heightSource === 'levels' ? 'Height estimated from floor count'
               : detail.heightSource === 'footprint' ? 'Height estimated from footprint' : 'Estimated height'} · {detail.height.toFixed(1)} m</p>}
+        {directions && <div className="directions">
+          <small>Route from previous position</small>
+          <div>{['Walk','Car'].map(m=><button type="button" key={m} onClick={()=>directions(m)}>{m==='Car'?'Drive':'Walk'} route</button>)}</div>
+          {route && <p role="status">{route.message??(route.distance+' m · about '+route.minutes+' min. Road network only. Start and end gaps '+route.startGap+' m / '+route.endGap+' m.')}</p>}
+        </div>}
         <button type="button" className="save-place" aria-pressed={Boolean(favorite)} onClick={toggleFavorite}>
           {favorite ? '★ Saved' : '☆ Save place'}
         </button>
@@ -185,8 +217,12 @@ export function Explorer({ places, placesLoading, placesIncomplete, detail, onSe
           target="_blank" rel="noreferrer">OpenStreetMap</a>
       </aside>}
       {sceneAvailable && <nav className="mode-bar" aria-label="Traversal mode">
+        {vehiclesOpen && <div className="vehicle-choices" role="group" aria-label="Select vehicle">
+          {['Motorcycle','Scooter','Car'].map(type=><button type="button" key={type} aria-pressed={type===vehicle}
+            onClick={()=>{ setVehicle(type); setMode('Drive'); showVehicles(false); document.querySelector('canvas[tabindex]')?.focus(); }}>{type}</button>)}
+        </div>}
         {modes.map(name => <button type="button" key={name} aria-pressed={name === mode} disabled={traversalReady[name] === false}
-          onClick={event => { setMode(name); event.currentTarget.blur(); }}>{name}</button>)}
+          onClick={event => { showVehicles(name==='Drive' && !vehiclesOpen); if(name!=='Drive') setMode(name); event.currentTarget.blur(); }}>{name}</button>)}
       </nav>}
       {sceneAvailable && mode === 'Explore' && <nav className="camera-actions" aria-label="Map navigation">
         <button type="button" aria-label="Zoom in" onClick={() => cameraCommand.current?.('in')}>+</button>
@@ -222,13 +258,13 @@ export function Explorer({ places, placesLoading, placesIncomplete, detail, onSe
             <input type="checkbox" checked={layers[key]} onChange={event => {
               const checked = event.target.checked;
               setLayers(previous => ({ ...previous, [key]: checked }));
-            }} /> {key === 'activity' ? 'Animate clouds and water' : key[0].toUpperCase() + key.slice(1)}
+            }} /> {key === 'cycle' ? 'Day / night cycle' : key==='rain'?'Rain and wet roads':key==='life'?'Pedestrians and traffic':key === 'activity' ? 'Animate clouds and water' : key[0].toUpperCase() + key.slice(1)}
           </label>)}
           </div>
         </details>}
       </div>
       {mode !== 'Explore' && <>
-        <p className="mode-hint">{mode === 'Walk' ? 'WASD move · Click the map to look' : mode === 'Fly' ? 'WASD move · Q/E altitude · Shift boost · Click to look' : mode === 'Drive' ? 'W/S accelerate or reverse · A/D steer · Space brake' : 'W/S move · A/D steer'}</p>
+        <p className="mode-hint">{mode === 'Walk' ? 'WASD walk · Shift run · V view · Click to look' : mode === 'Fly' ? 'WASD move · Q/E altitude · Shift boost · Click to look' : mode === 'Drive' ? vehicle+' · W/S accelerate or reverse · A/D steer · Space brake' : 'W/S move · A/D steer'}</p>
         <div className="movement" aria-label="Touch movement controls">
           <button type="button" aria-label="Steer left" {...hold('KeyA')}>◀</button>
           <button type="button" aria-label="Move forward" {...hold('KeyW')}>▲</button>
