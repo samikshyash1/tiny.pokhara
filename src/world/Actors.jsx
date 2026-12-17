@@ -27,6 +27,7 @@ export function Actors({actors,update,night,shadows=false}) {
       base.position.set(actor.x,actor.y,actor.z);
       base.rotation.set(actor.pitch??0,actor.heading,actor.roll??0,'YXZ');
       base.scale.setScalar(actor.scale??1);
+      if(actor.kind==='Walk') base.scale.x*=.92+(actor.seed%9)*.021;
       base.updateMatrix();
       const car=actor.kind==='Car';
       draw('round',0,.019,0,actor.kind==='Microbus'?2:car?1.95:.67,.043,actor.kind==='Microbus'?5.2:car?4.08:actor.kind==='Walk'?.52:1.83,'#393732');

@@ -35,7 +35,7 @@ function Transport({ mode }) {
   );
 }
 
-export function Traversal({ running, obstacles,player,vehicle,night,mode, terrain, spatial, onFocus, input }) {
+export function Traversal({ outfit, running, obstacles,player,vehicle,night,mode, terrain, spatial, onFocus, input }) {
   const [firstPerson,setFirstPerson]=useState(false);
   const [actors]=useState(()=>[{seed:87291,x:0,y:0,z:0,heading:0,phase:0,stride:0,hidden:true}]);
   const model = useRef(null);
@@ -155,7 +155,7 @@ export function Traversal({ running, obstacles,player,vehicle,night,mode, terrai
     const turn=facing-avatar.heading;
     avatar.heading=mode==='Walk' ? avatar.heading+Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-18*dt)) : state.heading;
     avatar.roll=mode==='Drive' && vehicle!=='Car'?Math.min(1,Math.abs(state.speed)/5)*(lateral+arrows)*.19:0;
-    Object.assign(avatar,{hidden:firstPerson,role:'player',kind:mode==='Drive'?vehicle:'Walk',x:state.x,y,z:state.z});
+    Object.assign(avatar,{outfit,hidden:firstPerson,role:'player',kind:mode==='Drive'?vehicle:'Walk',x:state.x,y,z:state.z});
     player.current={x:state.x,z:state.z,heading:state.heading,speed:state.speed,kind:avatar.kind};
     if(mode==='Drive'){
       const wheelbase=vehicle==='Microbus'?3.44:vehicle==='Car'?2.58:1.35;

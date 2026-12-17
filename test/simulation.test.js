@@ -102,3 +102,15 @@ test('stereo follows heading and horn variants have cooldowns',()=>{
   assert.ok(horn(ctx,node,'Scooter',()=>.9)>12);
   assert.ok(pitches[0]<pitches[2]);
 });
+
+import { outfits } from '../src/simulation/people.js';
+test('each outfit has distinct geometry within the actor batch budget',()=>{
+  const signatures=new Set();
+  for(const outfit of outfits){
+    const parts=[];
+    person((...args)=>parts.push(args),87291,1,.7,'player',{outfit});
+    assert.ok(parts.filter(([shape])=>shape==='round').length<=32);
+    signatures.add(JSON.stringify(parts));
+  }
+  assert.equal(signatures.size,outfits.length);
+});

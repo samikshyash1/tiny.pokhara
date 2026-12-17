@@ -1,3 +1,4 @@
+import { outfits } from '../simulation/people.js';
 import { defaults,mixer } from '../simulation/audio.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { searchPlaces } from '../geo/search.js';
@@ -75,7 +76,7 @@ function Search({ places, placesLoading, placesIncomplete, onSelect }) {
   );
 }
 
-export function Explorer({ listener, obstacles, running, setRunning, route,directions,vehicle,setVehicle,places, placesLoading, placesIncomplete, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, hour, chooseTime, traversalReady, sceneAvailable, shareView, cameraCommand }) {
+export function Explorer({ outfit, setOutfit, listener, obstacles, running, setRunning, route,directions,vehicle,setVehicle,places, placesLoading, placesIncomplete, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, hour, chooseTime, traversalReady, sceneAvailable, shareView, cameraCommand }) {
   const [vehiclesOpen,showVehicles]=useState(false);
   useEffect(()=>{
     if(vehiclesOpen) window.dispatchEvent(new window.Event('city-pause'));
@@ -269,6 +270,9 @@ export function Explorer({ listener, obstacles, running, setRunning, route,direc
               <button type="button" key={name} aria-pressed={!layers.cycle && hour === value}
                 onClick={() => chooseTime(value)}>{name}</button>)}
           </div>
+          <label>Outfit <select value={outfit} onChange={event=>setOutfit(event.target.value)}>
+            {outfits.map(item=><option key={item}>{item}</option>)}
+          </select></label>
           <button type="button" onClick={reset}>Reset view</button>
           <button type="button" disabled={mode !== 'Explore'} onClick={copyView}>Copy view link</button>
           {sharedUrl && <input type="url" className="share-link" aria-label="View link" readOnly
