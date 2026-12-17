@@ -202,6 +202,7 @@ export function Traversal({ route,signals,reportRide,profile, outfit, running, o
 
   return <>
     {passenger.bus && <>
+      <Actors actors={passenger.riders} night={night}/>
       <Actors actors={[passenger.bus]} night={night} shadows/>
       <group ref={passenger.signs}><BusSigns/>{night && <pointLight position={[0,2.1,0]} intensity={1.8} distance={3}/>}</group>
     </>}

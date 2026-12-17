@@ -1,10 +1,12 @@
 import { useEffect,useMemo,useRef,useState } from 'react';
 import { Vector3 } from 'three';
-import { advanceShuttle,createShuttle,interact,landing,local,relative,smooth } from '../simulation/shuttle.js';
+import { advanceShuttle,companion,createShuttle,interact,landing,local,relative,smooth } from '../simulation/shuttle.js';
 import { gait } from '../simulation/gait.js';
 
 export function usePassenger({mode,route,terrain,spatial,signals,obstacles,reportRide,camera,look,player,onFocus,profile}){
   const [bus,setBus]=useState(null);
+  const riders=useMemo(()=>[31,42].map(seed=>({kind:'Walk',outfit:'Shirt & jeans',seed,role:'seated',
+    phase:0,stride:0,scale:.94,hidden:true})),[]);
   const command=useRef(false),last=useRef(''),focus=useRef(null);
   const signs=useRef(null);
   const seated=useMemo(()=>new Vector3(),[]);
@@ -38,6 +40,8 @@ export function usePassenger({mode,route,terrain,spatial,signals,obstacles,repor
       interact(bus,state,terrain,spatial,others);
     }
     const pose=advanceShuttle(bus,dt,terrain,spatial,others,signals);
+    Object.assign(riders[0],local(bus,-.52,1.4),{heading:bus.heading,y:bus.y+.46,hidden:false});
+    Object.assign(riders[1],companion(bus,terrain,spatial));
     if(signs.current){
       signs.current.position.set(bus.x,bus.y+(bus.bob??0),bus.z);
       signs.current.rotation.set(bus.pitch??0,bus.heading,0,'YXZ');
@@ -72,7 +76,7 @@ export function usePassenger({mode,route,terrain,spatial,signals,obstacles,repor
     }
     const q=relative(bus,point);
     const atDoor=q.x<1.85 && Math.abs(q.z)<2.8;
-    const firstPerson=bus.state==='boarding'?bus.time>1.72:bus.state==='exiting' || (bus.state==='leaving' && bus.time<.21);
+    const firstPerson=bus.state==='boarding'?bus.time>4.14:bus.state==='exiting' || (bus.state==='leaving' && bus.time<.21);
     Object.assign(avatar,point,{profile,outfit:profile.outfit,role:'player',kind:'Walk',hidden:inside || atDoor || firstPerson});
     const blend=1-Math.exp(-dt*8);
     const yaw=inside?Math.max(-1.39,Math.min(1.39,(bus.yaw??.48)+look.current.yaw)):0;
@@ -87,7 +91,7 @@ export function usePassenger({mode,route,terrain,spatial,signals,obstacles,repor
     }else{
       // Close in on the character before crossing the open door, then follow the aisle.
       const exterior=bus.state==='leaving'?smooth(bus.time/.75):
-        bus.state==='boarding'?1-smooth((bus.time-.55)/1.48):0;
+        bus.state==='boarding'?1-smooth((bus.time-2.97)/1.48):0;
       eye={x:point.x-Math.sin(bus.heading)*4*exterior,z:point.z-Math.cos(bus.heading)*4*exterior,
         y:point.y+1.49+.65*exterior};
       aim=atDoor?point.heading:bus.heading;
@@ -100,5 +104,5 @@ export function usePassenger({mode,route,terrain,spatial,signals,obstacles,repor
     camera.lookAt(target);
     return true;
   }
-  return {bus,signs,tick};
+  return {bus,signs,tick,riders};
 }

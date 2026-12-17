@@ -53,7 +53,7 @@ export function pedestrian(p,dt,scene,terrain,spatial,player){
     p.pause-=dt;
     return rest();
   }
-  if(['waiting','vendor','seated','talking'].includes(p.role)) return rest();
+  if(['waiting','vendor','seated','talking','tea','shopping','photo'].includes(p.role)) return rest();
   const speed=p.speed+(p.wanted-p.speed)*(1-Math.exp(-dt*7));
   const travel=speed*dt;
   const next=p.t+p.sign*travel/p.length;

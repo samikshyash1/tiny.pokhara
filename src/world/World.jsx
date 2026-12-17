@@ -1,3 +1,5 @@
+import { streetLife } from '../simulation/streetLife.js';
+import { Instances } from './Instances.jsx';
 import { shuttleRoute } from '../simulation/shuttle.js';
 import { shadeFacades } from './finishes.js';
 import { intersections } from '../simulation/signals.js';
@@ -338,6 +340,8 @@ export function World({ reportRide, profile, outfit, listener, running, hour,rou
     const view = parseView(window.location.hash);
     return view ? project(view.coordinates) : focus;
   });
+  const patios=useMemo(()=>layers.buildings?streetLife(chunks,detailFocus,terrain,spatial):null,
+    [layers.buildings,chunks,detailFocus,terrain,spatial]);
   const shuttle=useMemo(()=>shuttleRoute(chunks),[chunks]);
   const signals=useMemo(()=>intersections(chunks,detailFocus),[chunks,detailFocus]);
   const updateFocus = useCallback(point => { setDetailFocus(point); reportFocus(point); }, [reportFocus]);
@@ -459,7 +463,13 @@ export function World({ reportRide, profile, outfit, listener, running, hour,rou
         })}
       </group>}
       {layers.roads && <Street signals={signals} spatial={spatial} wet={wet} chunks={chunks} focus={detailFocus} night={night} terrain={terrain}/>}
-      {layers.life && <CityLife landmarks={layers.landmarks} signals={signals} obstacles={obstacles} chunks={chunks} focus={detailFocus} terrain={terrain} spatial={spatial} night={night} shadows={shadows} player={player}/>}
+      {patios && <>
+        <Instances rows={patios.boxes}/>
+        <Instances rows={patios.plants} shape="round"/>
+        <Instances rows={patios.parasols} shape="umbrella"/>
+        <Instances rows={patios.lights} glow={night}/>
+      </>}
+      {layers.life && <CityLife patios={patios} landmarks={layers.landmarks} signals={signals} obstacles={obstacles} chunks={chunks} focus={detailFocus} terrain={terrain} spatial={spatial} night={night} shadows={shadows} player={player}/>}
       {layers.buildings && <Facades terrain={terrain} chunks={chunks} focus={detailFocus} spatial={spatial} night={night} shadows={shadows}/>}
       {layers.landmarks && <Grounds terrain={terrain} spatial={spatial} chunks={chunks} focus={detailFocus}/>}
       {layers.landmarks && <Landmarks terrain={terrain} select={mode === 'Explore' ? onSelect : undefined} focus={detailFocus} shadows={shadows} showPins={mode === 'Explore'} />}

@@ -2,8 +2,8 @@ import {useMemo,useLayoutEffect,useRef} from 'react';
 import {carryTraffic,population,stepActor} from '../simulation/mobility.js';
 import {Actors} from './Actors.jsx';
 
-export function CityLife({landmarks,signals,obstacles,chunks,focus,terrain,spatial,player,night,shadows}) {
-  const scene=useMemo(()=>({...population(chunks,focus,terrain,spatial,landmarks),signals}),[chunks,focus,terrain,spatial,signals,landmarks]);
+export function CityLife({patios,landmarks,signals,obstacles,chunks,focus,terrain,spatial,player,night,shadows}) {
+  const scene=useMemo(()=>({...population(chunks,focus,terrain,spatial,landmarks,patios),signals}),[chunks,focus,terrain,spatial,signals,landmarks,patios]);
   const previous=useRef([]);
   useLayoutEffect(()=>{
     carryTraffic(previous.current,scene);

@@ -12,7 +12,8 @@ export function person(draw,seed,phase,stride,role='walker',{profile,run=0,breat
   const accent=cloth[(seed+2)%8],gold='#f4bb58';
   const hair=profile?.hair??'#281d1c';
   const shoes=profile?({Sneakers:'#f5ebd4',Boots:'#634533','Casual shoes':'#232429'}[profile.footwear]):daura || kurta || saree ? '#704432' : seed%2?'#252633':'#e7ded1';
-  const seated=role==='seated';
+  const seated=role==='seated'||role==='tea';
+  const gesture=.5+.5*Math.sin(breath*.89+seed%4);
   const swing=Math.cos(phase)*stride, lift=(seated?-.297:0)+Math.sin(phase)**2*(.035+.048*run)*stride+.006*Math.sin(breath)*(1-stride);
   const box=(shape,x,y,z,w,h,d,color,pitch=0,roll=0)=>draw(shape,x,y+lift,z+Math.max(0,y-.9)*run*.19,w,h,d,color,pitch,roll);
   const yaw=Math.sin(breath*.67)*.23*(1-stride);
@@ -103,6 +104,26 @@ export function person(draw,seed,phase,stride,role='walker',{profile,run=0,breat
     if(profile?.footwear==='Boots') draw('round',side*.102,ay+.05,az,.15,.18,.17,shoes);
     if(profile?.footwear==='Sneakers') draw('round',side*.102,ay-.049,az+.05,.15,.058,.26,'#879195');
     draw('round',side*.102,ay-.019,az+.047,.145,.121,.26,shoes);
+    if(role==='photo' || (role==='tea' && side===1) || (role==='shopping' && side===-1)){
+      const photo=role==='photo',drink=role==='tea';
+      const h=photo?1.1+.47*gesture:drink?.91+.56*gesture:1+gesture*.18;
+      const reach=photo?.29:drink?.42-.24*gesture:.48;
+      const hand=side*(photo?.091:.14);
+      const segment=(ax,ay,az,bx,by,bz,color)=>{
+        const dy=by-ay,dz=bz-az;
+        box('round',(ax+bx)/2,(ay+by)/2,(az+bz)/2,.111,Math.hypot(dy,dz)+.06,.124,color,Math.atan2(dz,dy));
+      };
+      segment(side*.19,1.34,0,side*.18,1.062,.16,shirt);
+      segment(side*.18,1.062,.16,hand,h,reach,tone);
+      box('round',hand,h,reach,.104,.11,.102,tone);
+      if(drink) box('wheel',hand-.05,h+.04,reach,.09,.11,.09,'#f0e1ba');
+      if(photo && side===1){
+        box('box',0,h,reach,.194,.107,.086,'#232b32');
+        box('round',0,h,reach+.069,.087,.087,.095,'#426073');
+      }
+      if(role==='shopping') box('box',hand,h-.165,reach,.205,.299,.154,'#bd8d52');
+      continue;
+    }
     const arm=role==='talking' && side===1?-.56+Math.sin(breath*1.7)*.33:
       role==='vendor' || seated?-.56+Math.sin(breath)*.13:side*swing*(.46+.34*run);
     const ey=1.343-.29*Math.cos(arm),ez=-.29*Math.sin(arm);
@@ -116,7 +137,7 @@ export function person(draw,seed,phase,stride,role='walker',{profile,run=0,breat
 
 // Keep a moving silhouette when the full rig is only a few pixels wide.
 export function distantPerson(draw,{seed,phase,stride,role}){
-  const seated=role==='seated',drop=seated?.29:0;
+  const seated=role==='seated'||role==='tea',drop=seated?.29:0;
   draw('round',0,1.59-drop,0,.26,.32,.26,skin[seed%skin.length]);
   draw('box',0,1.15-drop,0,.43,.66,.25,cloth[(seed>>>3)%cloth.length]);
   for(const side of [-1,1]){

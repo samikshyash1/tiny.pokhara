@@ -138,3 +138,15 @@ test('wheel travel, front steering and axle height follow each vehicle',()=>{
     for(const rim of rims) assert.equal(rim.at(-1),rim[2]>0?-.22:0);
   }
 });
+
+import { streetLife } from '../src/simulation/streetLife.js';
+test('Lakeside has accessible outdoor seating and shopping at mapped businesses',()=>{
+  const chunks=district(openingFocus),index=createSpatialIndex(chunks);
+  const patios=streetLife(chunks,project(openingFocus),terrain,index);
+  assert.ok(patios.parasols.length>0);
+  assert.ok(patios.people.some(p=>p.role==='tea'));
+  assert.ok(patios.people.some(p=>p.role==='shopping'));
+  for(const p of patios.people){
+    assert.ok(!index.waterAt(p.x,p.z) && !index.blocksBuilding(p.x,p.z,.33,2));
+  }
+});

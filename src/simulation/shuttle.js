@@ -82,6 +82,13 @@ export function interact(bus,walker,terrain,spatial,others){
   const side=p.z<0?-3.43:3.43;
   const approach=!exiting && p.x<1.41?[local(bus,p.x,side),local(bus,2.2,side)]:[];
   const path=exiting?[exit]:[{...walker},...approach,exit];
+  if(exiting){
+    const curb=relative(bus,exit).x;
+    const side=local(bus,curb,-.58);
+    if(spatial.covered(side.x,side.z) && !spatial.blocksBuilding(side.x,side.z,.44,1.9) &&
+       !spatial.waterAt(side.x,side.z) && !others.some(a=>!a.hidden &&
+       Math.hypot(a.x-side.x,a.z-side.z)<(a.kind==='Walk'?.85:3.35))) path.unshift(side);
+  }
   for(let i=1;i<path.length;i++){
     const a=path[i-1],b=path[i];
     for(let j=0;j<=16;j++){
@@ -92,6 +99,7 @@ export function interact(bus,walker,terrain,spatial,others){
   for(const point of path) point.y=movementHeight('Walk',point,terrain,spatial);
   path.push({...local(bus,1.12,.63),y:bus.y+.34},{...local(bus,.13,.63),y:bus.y+cabin.floor},
     {...local(bus,.13,-.6),y:bus.y+cabin.floor},{...local(bus,.55,-.83),y:bus.y+cabin.floor});
+  bus.curb=relative(bus,exit).x;
   bus.steps=exiting?path.reverse():path;
   bus.state=exiting?'exiting':'boarding';
   bus.time=0;
@@ -103,7 +111,7 @@ export function advanceShuttle(bus,dt,terrain,spatial,others,signals){
   if(bus.state==='boarding' || bus.state==='exiting'){
     bus.door=smooth(bus.time/.78);
     const a=bus.steps[bus.step],b=bus.steps[bus.step+1];
-    if(bus.door===1){
+    if(bus.door===1 && (bus.state==='exiting'||bus.time>=3.2)){
       const len=Math.hypot(b.x-a.x,b.z-a.z);
       bus.progress=Math.min(1,bus.progress+dt*(len>1.6?2.2:1.34)/Math.max(.01,len));
     }
@@ -120,7 +128,7 @@ export function advanceShuttle(bus,dt,terrain,spatial,others,signals){
     return pose;
   }
   if(bus.state==='closing'||bus.state==='leaving'){
-    bus.door=1-smooth(bus.time/.8);
+    bus.door=1-smooth((bus.time-(bus.state==='leaving'?2.43:0))/.8);
     if(!bus.door){
       bus.state=bus.state==='closing'?'riding':bus.distance>=bus.route.length-.1?'arrived':'waiting';
       bus.request=false;
@@ -158,4 +166,24 @@ export function advanceShuttle(bus,dt,terrain,spatial,others,signals){
     bus.state='stopped';
     bus.time=0;
   }
+}
+
+// An additional rider boards ahead of the player and leaves after the player
+// clears the doorway. The aisle and seats share the vehicle model's coordinates.
+export function companion(bus,terrain,spatial){
+  const riding=['closing','riding','stopped','exiting'].includes(bus.state);
+  const leaving=bus.state==='leaving';
+  const progress=riding?1:bus.state==='boarding'?clamp((bus.time-.78)/2.4):
+    leaving?1-clamp(bus.time/2.4):0;
+  const curb=bus.curb??2.24;
+  const points=[[curb,1.81,0],[curb,.63,0],[1.12,.63,.34],[.04,.63,.46],[-.55,.37,.46]];
+  const index=Math.min(3,Math.floor(progress*4));
+  const a=points[index],b=points[index+1],t=progress*4-index;
+  const pos=local(bus,a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t);
+  const floor=movementHeight('Walk',pos,terrain,spatial);
+  const y=index===0?floor:index===1?floor+(bus.y+.34-floor)*t:bus.y+a[2]+(b[2]-a[2])*t;
+  const seated=progress===1;
+  return {...pos,y,heading:seated?bus.heading:bus.heading+Math.atan2(b[0]-a[0],b[1]-a[1])+(leaving?Math.PI:0),
+    role:seated?'seated':'waiting',stride:progress>0 && !seated?1:0,phase:progress*14,
+    hidden:progress===0 && (spatial.blocksBuilding(pos.x,pos.z,.36,2)||spatial.waterAt(pos.x,pos.z))};
 }

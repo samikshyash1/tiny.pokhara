@@ -5,7 +5,7 @@ import { lanePosition } from './lanes.js';
 export { lanePosition } from './lanes.js';
 import { accessible,direction } from '../geo/roadGraph.js';
 
-export function population(chunks,focus,terrain,spatial,landmarks=true) {
+export function population(chunks,focus,terrain,spatial,landmarks=true,patios=null) {
   const people=[],starts=[],links=new Map(),stops=[],shops=[];
   for (const chunk of chunks) {
     for (const [,kind,x,z] of chunk.fixtures??[]) {
@@ -66,6 +66,18 @@ export function population(chunks,focus,terrain,spatial,landmarks=true) {
     p.role='talking';
     p.heading=Math.atan2(friend.x-p.x,friend.z-p.z);
     people.push({...p,...friend,seed:p.seed+39,heading:p.heading+Math.PI});
+  }
+  for(const p of people.slice(0,20)){
+    if(p.role!=='student' || p.length<12) continue;
+    const t=p.t-p.sign*1.46/p.length;
+    if(t<0 || t>1) continue;
+    const companion=lanePosition(p.road,t,p.sign,true,terrain);
+    if(spatial.waterAt(companion.x,companion.z) || spatial.blocksBuilding(companion.x,companion.z,.4,1.9) ||
+      people.some(a=>Math.hypot(a.x-companion.x,a.z-companion.z)<1)) continue;
+    people.push({...p,...companion,t,seed:p.seed+42,outfit:'College'});
+  }
+  for(const p of patios?.people??[]){
+    if(people.every(a=>Math.hypot(a.x-p.x,a.z-p.z)>.79)) people.push({...p});
   }
   const cars=Array.from({length:Math.min(12,starts.length)},(_,i)=>({
     kind:'Car',hidden:true,delay:i*(.28+Math.random()*.45),

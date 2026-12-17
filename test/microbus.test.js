@@ -56,7 +56,7 @@ test('Lakeside boarding, travel and exit follow the mapped road with bounded ste
   assert.equal(bus.state,'stopped');
   interact(bus,walker,terrain,spatial,[]);
   assert.equal(bus.state,'exiting');
-  for(let i=0;i<420;i++){
+  for(let i=0;i<520;i++){
     const pose=advanceShuttle(bus,1/60,terrain,spatial,[]);
     if(pose) Object.assign(walker,pose);
   }
@@ -76,4 +76,20 @@ test('shuttle brakes behind traffic, resumes and honors a requested stop',()=>{
   interact(bus,{x,z},terrain,spatial,[]);
   for(let i=0;i<120;i++) advanceShuttle(bus,1/30,terrain,spatial,[]);
   assert.equal(bus.state,'stopped');
+});
+
+import { companion } from '../src/simulation/shuttle.js';
+test('a companion crosses the threshold only after the door opens',()=>{
+  const bus=createShuttle(route,terrain,spatial);
+  interact(bus,{x,z},terrain,spatial,[]);
+  let p=companion(bus,terrain,spatial);
+  for(let i=0;i<200;i++){
+    advanceShuttle(bus,1/60,terrain,spatial,[]);
+    const next=companion(bus,terrain,spatial);
+    const change=Math.hypot(p.x-next.x,p.z-next.z);
+    assert.ok(change<.05);
+    if(change>.001) assert.equal(bus.door,1);
+    p=next;
+  }
+  assert.equal(p.role,'seated');
 });
