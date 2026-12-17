@@ -1,9 +1,12 @@
 import { origin } from './geo/config.js';
 
+export const presets = { Sunrise: 6.6, Day: 12, Night: 22 };
+export const isNight = hour => hour < 6 || hour >= 18;
+
 const weatherUrl = new URL('https://api.open-meteo.com/v1/forecast');
 weatherUrl.search = new URLSearchParams({
   latitude: origin[1], longitude: origin[0], timezone: 'Asia/Kathmandu',
-  current: 'temperature_2m,cloud_cover,weather_code,is_day',
+  current: 'temperature_2m,cloud_cover,weather_code',
 });
 
 export async function fetchWeather(signal) {

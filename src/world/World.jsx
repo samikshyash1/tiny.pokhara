@@ -1,3 +1,4 @@
+import { lighting } from './lighting.js';
 import { containsPoint } from '../geo/spatial.js';
 import { Mountains, Rain } from './Weather.jsx';
 import { widthSource, roadWidth } from '../geo/features.js';
@@ -18,7 +19,7 @@ import { Traversal } from './Traversal.jsx';
 import { Atmosphere } from './Atmosphere.jsx';
 import { Vegetation } from './Vegetation.jsx';
 import { createWaterMaterial } from './waterMaterial.js';
-import { terrainGeometry, terrainHit } from './terrainGeometry.js';
+import { terrainGeometry, terrainHit, terrainHaze } from './terrainGeometry.js';
 
 const focus = project(openingFocus);
 const openingOffset = [870, 1160, 1520];
@@ -57,7 +58,7 @@ function Terrain({ terrain, shadows, pick }) {
   useEffect(() => () => geometry.dispose(), [geometry]);
   return (
     <mesh geometry={geometry} receiveShadow={shadows} onClick={pick} raycast={raycast}>
-      <meshStandardMaterial vertexColors roughness={1} />
+      <meshStandardMaterial vertexColors roughness={1} onBeforeCompile={terrainHaze} />
     </mesh>
   );
 }
@@ -307,7 +308,7 @@ function Camera({ terrain, reset, selected, onFocus, shareView, cameraCommand, r
     minDistance={24} maxDistance={20000} maxPolarAngle={Math.PI * .485} />;
 }
 
-function Sun({ hour,terrain, focus, night, weather, shadows, chunks, buildings, landmarks }) {
+function Sun({ lighting, terrain, focus, shadows, chunks, buildings, landmarks }) {
   const light = useRef(null);
   const invalidate = useThree(state => state.invalidate);
   const [x, z] = focus;
@@ -318,20 +319,17 @@ function Sun({ hour,terrain, focus, night, weather, shadows, chunks, buildings, 
     sun.target.updateMatrixWorld();
     if (shadows) sun.shadow.needsUpdate = true;
     invalidate();
-  }, [x, y, z, shadows, chunks, buildings, landmarks, invalidate,hour]);
-  const angle=(hour-6)*Math.PI/12;
-  const elevation=Math.max(.08,Math.sin(angle));
-  const overcast = Math.min(1, Math.max(0, (weather?.cloud_cover ?? 0) / 100));
-
-  return <directionalLight ref={light} position={[x + Math.cos(angle)*2100, y + (night?1150:elevation*1950), z + 760]}
-    color={night ? '#9abce9' : elevation<.45?'#ffb377':'#fff0d5'} intensity={night ? .6 : (.55+1.45*elevation) * (1-overcast*.42)}
+  }, [x, y, z, shadows, chunks, buildings, landmarks, invalidate,lighting]);
+  const position = lighting.direction.clone().multiplyScalar(2200).add(new Vector3(x, y, z));
+  return <directionalLight ref={light} position={position}
+    color={lighting.sunlight} intensity={lighting.strength}
     castShadow={shadows} shadow-autoUpdate={false} shadow-mapSize={[1024, 1024]}
     shadow-camera-left={-1050} shadow-camera-right={1050} shadow-camera-top={1050}
     shadow-camera-bottom={-1050} shadow-camera-near={100} shadow-camera-far={4500}
     shadow-normalBias={.85} shadow-bias={-.0002} />;
 }
 
-export function World({ hour,route,obstacles, reportFocus, player, vehicle, terrain, chunks, reset, selected, onSelect, mode, layers, input, night, weather, shareView, cameraCommand, spatial }) {
+export function World({ hour,route,obstacles, reportFocus, player, vehicle, terrain, chunks, reset, selected, onSelect, mode, layers, input, night, shareView, cameraCommand, spatial }) {
   const [detailFocus, setDetailFocus] = useState(() => {
     const view = parseView(window.location.hash);
     return view ? project(view.coordinates) : focus;
@@ -379,11 +377,14 @@ export function World({ hour,route,obstacles, reportFocus, player, vehicle, terr
   });
   const shadows = layers.shadows && !night;
   const wet=layers.rain;
+  const light = useMemo(() => lighting(hour, wet), [hour, wet]);
   useLayoutEffect(()=>{
     roadMaterial.roughness=wet?.24:.91;
     roadMaterial.color.set(wet?'#999fac':'#ffffff');
   },[roadMaterial,wet]);
-  const sky = night ? '#1b2c43' : wet || weather?.cloud_cover > 75 ? '#b8c8cc' : hour<7||hour>17?'#efb28a':'#b5daed';
+  useLayoutEffect(() => {
+    waterMaterial.userData.sky.value.copy(light.horizon);
+  }, [waterMaterial, light]);
 
   const traversed = useRef(false);
   useEffect(() => {
@@ -419,10 +420,10 @@ export function World({ hour,route,obstacles, reportFocus, player, vehicle, terr
 
   return (
     <>
-      <color attach="background" args={[sky]} />
-      <fog attach="fog" args={wet?[sky,300,4200]:[sky,1500,97000]} />
-      <hemisphereLight args={['#edf6ff', '#9b8263', night ? .72 : 1.5]} />
-      <Sun hour={hour} terrain={terrain} focus={detailFocus} night={night} weather={weather}
+      <color attach="background" args={[light.horizon]} />
+      <fog attach="fog" args={wet?[light.horizon,300,4200]:[light.horizon,180,85000]} />
+      <hemisphereLight args={[light.ambient, night ? '#57557f' : '#b59b87', light.fill]} />
+      <Sun lighting={light} terrain={terrain} focus={detailFocus}
         shadows={shadows} chunks={chunks} buildings={layers.buildings} landmarks={layers.landmarks} />
       {mode === 'Explore'
         ? <Camera terrain={terrain} reset={reset} selected={selected} onFocus={updateFocus} shareView={shareView} cameraCommand={cameraCommand} returning={traversed.current} />
@@ -435,7 +436,7 @@ export function World({ hour,route,obstacles, reportFocus, player, vehicle, terr
       </mesh>}
       <Mountains/>
       {wet && <Rain/>}
-      <Atmosphere terrain={terrain} night={night} weather={weather} active={layers.activity} />
+      <Atmosphere light={light} rain={wet} active={layers.activity} />
       {chunks.filter(c=>mode==='Explore'||mode==='Fly'||Math.hypot(c.center[0]-detailFocus[0],c.center[1]-detailFocus[1])<2100).map(chunk => <SurfaceChunk key={chunk.id} chunk={chunk} terrain={terrain}
         showRoads={layers.roads} showWater={layers.water} waterMaterial={waterMaterial} roadMaterial={roadMaterial} shadows={shadows} pick={pick} />)}
       {layers.vegetation && chunks.filter(chunk => chunk.trees.length &&

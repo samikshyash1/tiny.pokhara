@@ -1,8 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Color } from 'three';
 import { northernTerrain } from '../geo/terrain.js';
-import { terrainGeometry } from './terrainGeometry.js';
+import { terrainGeometry, terrainHaze } from './terrainGeometry.js';
 
 export function Mountains() {
   const [mesh,setMesh]=useState(null);
@@ -11,19 +10,12 @@ export function Mountains() {
     let geometry;
     northernTerrain(controller.signal).then(grid=>{
       if(controller.signal.aborted) return;
-      geometry=terrainGeometry(grid);
-      const colors=geometry.attributes.color,c=new Color();
-      const snow=new Color('#fcfdff'),ridge=new Color('#7a96a4');
-      grid.heights.forEach((h,i)=>{
-        c.set('#576f67').lerp(ridge,Math.min(1,Math.max(0,h/3600)));
-        c.lerp(snow,Math.min(1,Math.max(0,(h-3600)/950)));
-        colors.setXYZ(i,c.r,c.g,c.b);
-      });
+      geometry = terrainGeometry(grid, true);
       setMesh(geometry);
     }).catch(error=>{if(!controller.signal.aborted) console.warn('Skyline unavailable',error);});
     return ()=>{controller.abort();geometry?.dispose();};
   },[]);
-  return mesh && <mesh geometry={mesh}><meshStandardMaterial vertexColors roughness={1}/></mesh>;
+  return mesh && <mesh geometry={mesh}><meshStandardMaterial vertexColors flatShading roughness={1} onBeforeCompile={terrainHaze}/></mesh>;
 }
 
 export function Rain() {

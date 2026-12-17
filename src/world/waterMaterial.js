@@ -1,4 +1,4 @@
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, RepeatWrapping, Vector2 } from 'three';
+import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, RepeatWrapping, Vector2 } from 'three';
 
 export function createWaterMaterial() {
   const size = 32;
@@ -18,12 +18,14 @@ export function createWaterMaterial() {
   normalMap.generateMipmaps = true;
   normalMap.needsUpdate = true;
   const material = new MeshStandardMaterial({
-    color: '#377b86', roughness: .34, metalness: .08, normalMap, normalScale: new Vector2(.32, .32),
+    color: '#178794', roughness: .34, metalness: .08, normalMap, normalScale: new Vector2(.32, .32),
   });
+  material.userData.sky = { value: new Color() };
   material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+    shader.uniforms.skyTint = material.userData.sky;
+    shader.fragmentShader = `uniform vec3 skyTint;\n` + shader.fragmentShader.replace('#include <opaque_fragment>', `
       float reflection = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0);
-      vec3 reflectedSky = vec3(0.44, 0.65, 0.71) * clamp(length(outgoingLight) * 1.75, 0.16, 0.8);
+      vec3 reflectedSky = skyTint;
       outgoingLight = mix(outgoingLight, reflectedSky, reflection * 0.54);
       #include <opaque_fragment>
     `);

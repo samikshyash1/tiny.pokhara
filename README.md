@@ -1,6 +1,8 @@
 # Tiny Pokhara · सानो पोखरा
 
-The default scene opens in Walk on Lakeside Road. Use WASD and mouse or touch look, Shift to run, V to toggle first person, and Escape to dismiss menus. Drive offers a motorcycle, scooter and car. Explore supports orbit, zoom, layer controls, favorites and shared camera URLs. Existing #view links open in Explore.
+The default scene opens at sunrise in Walk on Lakeside Road. Open **View** to choose **Sunrise**, **Day** or **Night**. Choosing a preset stops the accelerated cycle. Rain is optional and the live weather report is independent of the simulated sky.
+
+Use WASD and mouse or touch look, Shift to run, V to toggle first person, and Escape to dismiss menus. Drive offers a motorcycle, scooter and car. Explore supports orbit, zoom, layer controls, favorites and shared camera URLs. Existing #view links open in Explore.
 
 Search loads the full snapshot independently from visible tiles. Select a destination to preview walking or driving routes from your prior position. Distances cover the graph only. The two gaps indicate the distance to the nearest graph nodes. Travel time uses fixed estimates of 1.4 m/s walking and 6.9 m/s driving. This is a simulation with incomplete access data.
 

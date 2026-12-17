@@ -1,13 +1,23 @@
-import { BufferAttribute, BufferGeometry, Color } from 'three';
+import { BufferAttribute, BufferGeometry, Color, MathUtils, ShaderChunk } from 'three';
 
-export function terrainGeometry({ minX, minZ, dx, dz, columns, rows, heights }) {
+// Thin valley haze separates nearby ridgelines while leaving high peaks visible.
+export function terrainHaze(shader) {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>',
+    ShaderChunk.fog_fragment.replace('gl_FragColor.rgb = mix', `
+      fogFactor = max(fogFactor, .29 * smoothstep(250., 7500., vFogDepth));
+      gl_FragColor.rgb = mix`));
+}
+
+export function terrainGeometry({ minX, minZ, dx, dz, columns, rows, heights }, alpine = false) {
   const vertices = new Float32Array(heights.length * 3);
   const colors = new Float32Array(vertices.length);
   const indices = new Uint32Array(columns * rows * 6);
-  const valley = new Color('#a3a77a');
-  const woods = new Color('#557950');
-  const ridge = new Color('#8e9b6e');
-  const rock = new Color('#9b957a');
+  const valley = new Color('#a7b96b');
+  const woods = new Color('#296342');
+  const ridge = new Color('#568749');
+  const rock = new Color('#877d70');
+  const slate = new Color('#536580');
+  const snow = new Color('#f6faff');
   const color = new Color();
   for (let row = 0; row <= rows; row++) {
     for (let column = 0; column <= columns; column++) {
@@ -22,6 +32,16 @@ export function terrainGeometry({ minX, minZ, dx, dz, columns, rows, heights }) 
       const south = heights[index + (row < rows ? columns + 1 : 0)];
       const slope = Math.hypot((east - west) / (2 * dx), (south - north) / (2 * dz));
       color.lerp(rock, Math.min(.58, Math.max(0, (slope - .24) * .65)));
+      // Keep the elevation mesh intact. Vary vegetation and exposed rock at two scales.
+      const grain = (Math.imul(index ^ (row * 193), 1597334677) >>> 0) / 4294967296 - .5;
+      const patch = Math.sin(column * .38 + Math.cos(row * .24) * 3) * Math.cos(row * .43);
+      const h = heights[index];
+      color.multiplyScalar(1 + (.26 * grain + .15 * patch) * MathUtils.smoothstep(h, 15, 230));
+      if (alpine) {
+        color.lerp(slate, MathUtils.smoothstep(h, 1050, 3100));
+        const snowline = 3500 + 1150 * slope + 440 * grain + 165 * patch;
+        color.lerp(snow, MathUtils.smoothstep(h, snowline - 350, snowline + 300));
+      }
       colors.set([color.r, color.g, color.b], offset);
       if (row < rows && column < columns) {
         const below = index + columns + 1;

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { searchPlaces } from '../geo/search.js';
-import { condition } from '../weather.js';
+import { condition, presets } from '../weather.js';
 
 const modes = ['Explore', 'Walk', 'Drive', 'Sail', 'Fly'];
 const categories = {
@@ -74,7 +74,7 @@ function Search({ places, placesLoading, placesIncomplete, onSelect }) {
   );
 }
 
-export function Explorer({ route,directions,vehicle,setVehicle,places, placesLoading, placesIncomplete, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, night, setNight, traversalReady, sceneAvailable, shareView, cameraCommand }) {
+export function Explorer({ route,directions,vehicle,setVehicle,places, placesLoading, placesIncomplete, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, hour, chooseTime, traversalReady, sceneAvailable, shareView, cameraCommand }) {
   const [vehiclesOpen,showVehicles]=useState(false);
   useEffect(()=>{
     if(vehiclesOpen) window.dispatchEvent(new window.Event('city-pause'));
@@ -231,7 +231,7 @@ export function Explorer({ route,directions,vehicle,setVehicle,places, placesLoa
         <button type="button" aria-label="Reset camera" onClick={reset}>↺</button>
       </nav>}
       <div className="world-options">
-        {weather && <a className="weather" href="https://open-meteo.com/" title={`Open-Meteo · ${weather.time} Nepal time`}>
+        {weather && <a className="weather" href="https://open-meteo.com/" title={`Live weather · Open-Meteo · ${weather.time} Nepal time`}>
           {Math.round(weather.temperature_2m)}°C · {condition(weather.weather_code)}
         </a>}
         <details className="favorites" onToggle={closeOtherOptions}>
@@ -247,8 +247,12 @@ export function Explorer({ route,directions,vehicle,setVehicle,places, placesLoa
         {sceneAvailable && <details onToggle={closeOtherOptions}>
           <summary>View</summary>
           <div className="option-panel">
+          <div className="time-options" role="group" aria-label="Time of day">
+            {Object.entries(presets).map(([name, value]) =>
+              <button type="button" key={name} aria-pressed={!layers.cycle && hour === value}
+                onClick={() => chooseTime(value)}>{name}</button>)}
+          </div>
           <button type="button" onClick={reset}>Reset view</button>
-          <button type="button" aria-pressed={night} onClick={setNight}>Night</button>
           <button type="button" disabled={mode !== 'Explore'} onClick={copyView}>Copy view link</button>
           {sharedUrl && <input type="url" className="share-link" aria-label="View link" readOnly
             value={sharedUrl} onFocus={event => event.target.select()} />}

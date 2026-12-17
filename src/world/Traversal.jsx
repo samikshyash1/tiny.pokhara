@@ -156,7 +156,7 @@ export function Traversal({ obstacles,player,vehicle,night,mode, terrain, spatia
     }
     const dx = Math.sin(state.heading), dz = Math.cos(state.heading);
     const distance = mode === 'Fly' ? 36 : mode === 'Walk' ? firstPerson?0:5.85 : vehicle==='Car' ? 10.5 : 7.8;
-    const eye = mode === 'Walk' ? firstPerson?1.66:2.55 : Math.max(3.5, distance * .32);
+    const eye = mode === 'Walk' ? firstPerson?1.66:2.24 : Math.max(3.5, distance * .32);
     let clear=distance;
     if (mode==='Walk'||mode==='Drive') {
       for(let step=.5;step<=distance;step+=.5) {
@@ -170,7 +170,7 @@ export function Traversal({ obstacles,player,vehicle,night,mode, terrain, spatia
     const blend = 1 - Math.exp(-dt * (mode === 'Walk' ? 16 : 7));
     camera.position.lerp(chase.current, blend);
     camera.position.y = Math.max(camera.position.y, terrain.heightAt(camera.position.x, camera.position.z) + 1.35);
-    chase.current.set(state.x + dx * 5, y + (mode === 'Walk' ? firstPerson?1.66:.37 : .22) + Math.tan(look.current.pitch) * 8, state.z + dz * 5);
+    chase.current.set(state.x + dx * 5, y + (mode === 'Walk' ? firstPerson?1.66:1.34 : .22) + Math.tan(look.current.pitch) * 8, state.z + dz * 5);
     target.current.lerp(chase.current, blend);
     camera.lookAt(target.current);
   });

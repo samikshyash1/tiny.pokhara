@@ -8,7 +8,7 @@ import { createSpatialIndex } from './geo/spatial.js';
 import { traversalStart } from './geo/traversal.js';
 import { parseView } from './geo/view.js';
 import { Explorer } from './ui/Explorer.jsx';
-import { fetchWeather } from './weather.js';
+import { fetchWeather, presets, isNight } from './weather.js';
 import './style.css';
 
 const loadScene = () => import('./world/Scene.jsx');
@@ -54,7 +54,6 @@ function App() {
   const [selected, setSelected] = useState(null);
   const [mode, setMode] = useState(()=>parseView(window.location.hash)?'Explore':'Walk');
   const [weather, setWeather] = useState(null);
-  const [lightOverride, setLightOverride] = useState(null);
   const [layers, setLayers] = useState({ buildings: true, roads: true, water: true, vegetation: true, landmarks: true, shadows: false, life:true, rain:false, cycle:false, activity: false });
   const obstacles = useRef([]);
   const player = useRef(null);
@@ -85,13 +84,16 @@ function App() {
     Drive: Boolean(traversalStart('Drive', spatial)),
     Sail: Boolean(traversalStart('Sail', spatial)),
   };
-  const [hour,setHour]=useState(9);
+  const [hour,setHour]=useState(presets.Sunrise);
   useEffect(()=>{
     if(!layers.cycle) return;
     const tick=window.setInterval(()=>setHour(h=>(h+.1)%24),1000);
     return ()=>window.clearInterval(tick);
   },[layers.cycle]);
-  const night = layers.cycle ? hour<6||hour>=18 : lightOverride ?? weather?.is_day === 0;
+  function chooseTime(value) {
+    setLayers(previous => ({ ...previous, cycle: false }));
+    setHour(value);
+  }
 
   const choosePlace = useCallback((place, focus = true) => {
     routeOrigin.current=player.current?[player.current.x,player.current.z]:project(center.current);
@@ -290,9 +292,9 @@ function App() {
         <RenderBoundary>
           <div className="absolute inset-0" role="region" aria-label="Interactive 3D miniature of Pokhara">
             <Suspense fallback={<p className="notice" role="status">Loading the 3D scene…</p>}>
-              <Scene hour={layers.cycle?hour:night?22:10} route={route} obstacles={obstacles} player={player} vehicle={vehicle} terrain={terrain} chunks={chunks} reset={reset} selected={selected}
+              <Scene hour={hour} route={route} obstacles={obstacles} player={player} vehicle={vehicle} terrain={terrain} chunks={chunks} reset={reset} selected={selected}
                 onSelect={choosePlace} mode={mode} layers={layers} input={input}
-                reportFocus={reportFocus} night={night} weather={weather} shareView={shareView} cameraCommand={cameraCommand} spatial={spatial} />
+                reportFocus={reportFocus} night={isNight(hour)} shareView={shareView} cameraCommand={cameraCommand} spatial={spatial} />
             </Suspense>
           </div>
         </RenderBoundary>
@@ -305,7 +307,7 @@ function App() {
       )}
       <Explorer route={route} directions={version?directions:null} vehicle={vehicle} setVehicle={setVehicle} places={places} placesLoading={placesLoading} placesIncomplete={placesIncomplete} detail={detail} onSelect={choosePlace} onClose={() => { routeId.current++;setRoute(null);setDetail(null); setSelected(null); }}
         mode={mode} setMode={changeMode} input={input} reset={resetCamera} layers={layers} setLayers={setLayers}
-        weather={weather} night={night} setNight={() => {setLayers(prev=>({...prev,cycle:false}));setLightOverride(!night);}} traversalReady={traversalReady} sceneAvailable={Boolean(terrain)} shareView={shareView} cameraCommand={cameraCommand} />
+        weather={weather} hour={hour} chooseTime={chooseTime} traversalReady={traversalReady} sceneAvailable={Boolean(terrain)} shareView={shareView} cameraCommand={cameraCommand} />
       <Credits local={Boolean(version)} />
     </main>
   );

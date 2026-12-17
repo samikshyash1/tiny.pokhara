@@ -26,6 +26,15 @@ with sync_playwright() as pw:
     page.screenshot(path='data/start.png')
     def button(label):
         return page.get_by_role('button',name=label,exact=True)
+    page.get_by_text('View',exact=True).click()
+    assert button('Sunrise').get_attribute('aria-pressed') == 'true'
+    cycle = page.get_by_label('Day / night cycle')
+    cycle.check()
+    for preset in ['Day', 'Night', 'Sunrise']:
+        button(preset).click()
+        assert button(preset).get_attribute('aria-pressed') == 'true'
+        assert not cycle.is_checked()
+    page.keyboard.press('Escape')
     for mode in ['Motorcycle','Scooter','Car']:
         button('Drive').click()
         button(mode).click()
