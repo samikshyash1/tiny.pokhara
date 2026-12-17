@@ -38,7 +38,7 @@ export function Actors({actors,update,night,shadows=false}) {
       if(update && distance>550*550) continue;
       base.rotation.set(actor.pitch??0,actor.heading,actor.roll??0,'YXZ');
       base.scale.setScalar(actor.scale??1);
-      if(actor.kind==='Walk') base.scale.x*=.92+(actor.seed%9)*.021;
+      if(actor.kind==='Walk') base.scale.x*=actor.profile?.type==='Girl'?.91:.92+(actor.seed%9)*.021;
       base.updateMatrix();
       const car=['Car','Taxi','Delivery','Bus'].includes(actor.kind);
       draw('round',0,.019,0,actor.kind==='Microbus'?2:car?1.95:.67,.043,actor.kind==='Microbus'?5.2:actor.kind==='Bus'?8:car?4.08:actor.kind==='Walk'?.52:1.83,'#393732');
@@ -56,8 +56,8 @@ export function Actors({actors,update,night,shadows=false}) {
     }
   });
   return [boxes,round,wheel,lit].map((ref,i)=>
-    <instancedMesh key={i} ref={ref} args={[undefined,undefined,Math.max(1,actors.length)*[52,32,8,4][i]]} castShadow={shadows && i<3} frustumCulled={false}>
-      {i===1?<sphereGeometry args={[.5,10,7]}/>:i===2?<cylinderGeometry args={[.5,.5,1,16]}/>:<boxGeometry/>}
+    <instancedMesh key={i} ref={ref} args={[undefined,undefined,Math.max(1,actors.length)*[52,actors.length===1?72:36,8,4][i]]} castShadow={shadows && i<3} frustumCulled={false}>
+      {i===1?<sphereGeometry args={actors.length===1?[.5,26,18]:[.5,10,7]}/>:i===2?<cylinderGeometry args={[.5,.5,1,16]}/>:<boxGeometry/>}
       {i===3?<meshBasicMaterial/>:<meshStandardMaterial roughness={.73}/>}
     </instancedMesh>);
 }

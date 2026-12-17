@@ -76,7 +76,7 @@ function Search({ places, placesLoading, placesIncomplete, onSelect }) {
   );
 }
 
-export function Explorer({ outfit, setOutfit, listener, obstacles, running, setRunning, route,directions,vehicle,setVehicle,places, placesLoading, placesIncomplete, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, hour, chooseTime, traversalReady, sceneAvailable, shareView, cameraCommand }) {
+export function Explorer({ editCharacter, outfit, setOutfit, listener, obstacles, running, setRunning, route,directions,vehicle,setVehicle,places, placesLoading, placesIncomplete, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, hour, chooseTime, traversalReady, sceneAvailable, shareView, cameraCommand }) {
   const [vehiclesOpen,showVehicles]=useState(false);
   useEffect(()=>{
     if(vehiclesOpen) window.dispatchEvent(new window.Event('city-pause'));
@@ -277,6 +277,7 @@ export function Explorer({ outfit, setOutfit, listener, obstacles, running, setR
               <button type="button" key={name} aria-pressed={!layers.cycle && hour === value}
                 onClick={() => chooseTime(value)}>{name}</button>)}
           </div>
+          <button type="button" onClick={e=>{e.currentTarget.closest('details').open=false;editCharacter();}}>Edit character</button>
           <label>Outfit <select value={outfit} onChange={event=>setOutfit(event.target.value)}>
             {outfits.map(item=><option key={item}>{item}</option>)}
           </select></label>

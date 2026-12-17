@@ -126,3 +126,14 @@ test('major shared nodes have exclusive green phases and a stop line',()=>{
   assert.equal(approachSpeed(actor,signals,17),0);
   assert.equal(approachSpeed(actor,signals,4),7);
 });
+
+test('both player profiles support every outfit and footwear in the detailed batch',()=>{
+  for(const type of ['Girl','Boy']) for(const outfit of outfits) for(const footwear of ['Sneakers','Boots','Casual shoes']){
+    const profile={type,outfit,footwear,hairstyle:'Ponytail',skin:'#b5734c',hair:'#311b17',fabric:'#d8b646',accessory:'Glasses'};
+    const parts=[];
+    person((...args)=>parts.push(args),87291,2,.9,'player',{outfit,profile,run:1});
+    assert.ok(parts.every(args=>args.every(x=>typeof x==='string' || Number.isFinite(x))));
+    assert.ok(parts.filter(([shape])=>shape==='round').length<72);
+    for(const color of [profile.skin,profile.hair,profile.fabric]) assert.ok(parts.some(a=>a.includes(color)));
+  }
+});
