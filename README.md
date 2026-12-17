@@ -32,3 +32,9 @@ Run `npm test`, `npm run lint` and `npm run build`. For the optional offline bro
 The versioned geographic snapshot is served from public/city. Missing manifests or ?legacy select the older OpenFreeMap vector loader. City and skyline elevation tiles are served locally with remote elevation fallback for the city. Weather and optional photos require network access. The View menu provides environmental controls. Disable pedestrians and traffic, rain and animation for on-demand Explore rendering.
 
 Audio is opt-in. Use ♫ for channel levels and H for the driving horn. Melodies and effects are synthesized in Web Audio. The original Nepali dialogue in public/voices was synthesized offline using eSpeak NG via scripts/voices.py.
+
+## Street controls
+
+Open **View** to set walking pace and choose an outfit. Hold Shift to run temporarily. On touchscreens the movement pad also has a Run toggle. Open **Drive** to select Motorcycle, Scooter, Car or Microbus. Use W/S for forward and reverse, A/D to steer, Space to brake and H to sound the horn with audio enabled.
+
+Street life runs near the active location. The simulation uses local connected routes, mapped access tags and illustrative signal timing. Large vehicles use simplified collision bounds. See the geography notes for accuracy limits.

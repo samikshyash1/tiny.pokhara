@@ -101,8 +101,9 @@ export function advanceMovement(mode, state, input, dt, terrain, spatial, covere
         || (!road.road.bridge && spatial.waterAt(x, z))
         || spatial.blocksBuilding(x, z, config.radius, config.clearance)
         || input.obstacles?.some(p=>{
+          if(p.hidden) return false;
           const gap=Math.hypot(p.x-x,p.z-z);
-          return !p.hidden && gap<config.radius+({Car:1.8,Taxi:1.8,Bus:3.8,Microbus:2.5,Delivery:2.4}[p.kind]??.7)
+          return gap<config.radius+({Car:1.8,Taxi:1.8,Bus:3.8,Microbus:2.5,Delivery:2.4}[p.kind]??.7)
             && gap<=Math.hypot(p.x-state.x,p.z-state.z);
         })) {
         state.speed = 0;

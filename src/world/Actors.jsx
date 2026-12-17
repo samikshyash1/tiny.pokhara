@@ -2,12 +2,20 @@ import { vehicle } from '../simulation/vehicles.js';
 import { useFrame } from '@react-three/fiber';
 import { useMemo,useRef } from 'react';
 import { Color,Object3D } from 'three';
-import { person } from '../simulation/people.js';
+import { person,distantPerson } from '../simulation/people.js';
 
 export function Actors({actors,update,night,shadows=false}) {
   const boxes=useRef(),round=useRef(),wheel=useRef(),lit=useRef();
   const [base,part,color]=useMemo(()=>[new Object3D(),new Object3D(),new Color()],[]);
-  useFrame((_,delta)=>{
+  const elapsed=useRef(0);
+  const palette=useMemo(()=>new Map(),[]);
+  useFrame(({camera},delta)=>{
+    elapsed.current+=delta;
+    // Player input remains frame-rate driven. Bound background simulation to 30 Hz.
+    const dt=update && elapsed.current<1/30 ? 0 : Math.min(.075,elapsed.current);
+    if(dt) elapsed.current=0;
+    if(update && !dt && boxes.current.userData.drawn) return;
+    boxes.current.userData.drawn=true;
     const meshes={box:boxes.current,round:round.current,wheel:wheel.current,lit:lit.current};
     for(const mesh of Object.values(meshes)) mesh.count=0;
     function draw(shape,x,y,z,w,h,d,tint,pitch=0,roll=0) {
@@ -19,12 +27,15 @@ export function Actors({actors,update,night,shadows=false}) {
       part.updateMatrix();
       part.matrix.premultiply(base.matrix);
       mesh.setMatrixAt(mesh.count,part.matrix);
-      mesh.setColorAt(mesh.count++,color.set(tint));
+      if(!palette.has(tint)) palette.set(tint,color.set(tint).clone());
+      mesh.setColorAt(mesh.count++,palette.get(tint));
     }
     for(const actor of actors) {
-      update?.(actor,Math.min(delta,.075));
+      if(dt) update?.(actor,dt);
       if(actor.hidden) continue;
       base.position.set(actor.x,actor.y,actor.z);
+      const distance=base.position.distanceToSquared(camera.position);
+      if(update && distance>550*550) continue;
       base.rotation.set(actor.pitch??0,actor.heading,actor.roll??0,'YXZ');
       base.scale.setScalar(actor.scale??1);
       if(actor.kind==='Walk') base.scale.x*=.92+(actor.seed%9)*.021;
@@ -32,15 +43,20 @@ export function Actors({actors,update,night,shadows=false}) {
       const car=['Car','Taxi','Delivery','Bus'].includes(actor.kind);
       draw('round',0,.019,0,actor.kind==='Microbus'?2:car?1.95:.67,.043,actor.kind==='Microbus'?5.2:actor.kind==='Bus'?8:car?4.08:actor.kind==='Walk'?.52:1.83,'#393732');
       if(actor.kind!=='Walk') vehicle(draw,actor,night);
+      else if(update && distance>55*55) distantPerson(draw,actor);
       else person(draw,actor.seed,actor.phase,actor.stride,actor.role,actor);
     }
     for(const mesh of Object.values(meshes)) {
-      mesh.instanceMatrix.needsUpdate=true;
-      if(mesh.instanceColor) mesh.instanceColor.needsUpdate=true;
+      if(!mesh.count) continue;
+      for(const attribute of [mesh.instanceMatrix,mesh.instanceColor]){
+        attribute.clearUpdateRanges();
+        attribute.addUpdateRange(0,mesh.count*attribute.itemSize);
+        attribute.needsUpdate=true;
+      }
     }
   });
   return [boxes,round,wheel,lit].map((ref,i)=>
-    <instancedMesh key={i} ref={ref} args={[undefined,undefined,Math.max(1,actors.length)*(i===0?52:32)]} castShadow={shadows && i<3} frustumCulled={false}>
+    <instancedMesh key={i} ref={ref} args={[undefined,undefined,Math.max(1,actors.length)*[52,32,8,4][i]]} castShadow={shadows && i<3} frustumCulled={false}>
       {i===1?<sphereGeometry args={[.5,10,7]}/>:i===2?<cylinderGeometry args={[.5,.5,1,16]}/>:<boxGeometry/>}
       {i===3?<meshBasicMaterial/>:<meshStandardMaterial roughness={.73}/>}
     </instancedMesh>);

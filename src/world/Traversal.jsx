@@ -154,12 +154,14 @@ export function Traversal({ outfit, running, obstacles,player,vehicle,night,mode
     const facing=mode==='Walk' && travel>.0001 ? Math.atan2(state.x-oldX,state.z-oldZ) : state.heading;
     const turn=facing-avatar.heading;
     avatar.heading=mode==='Walk' ? avatar.heading+Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-18*dt)) : state.heading;
-    avatar.roll=mode==='Drive' && vehicle!=='Car'?Math.min(1,Math.abs(state.speed)/5)*(lateral+arrows)*.19:0;
+    avatar.roll=mode==='Drive' && ['Motorcycle','Scooter'].includes(vehicle)?Math.min(1,Math.abs(state.speed)/5)*state.steering*.19:0;
     Object.assign(avatar,{outfit,hidden:firstPerson,role:'player',kind:mode==='Drive'?vehicle:'Walk',x:state.x,y,z:state.z});
     player.current={x:state.x,z:state.z,heading:state.heading,speed:state.speed,kind:avatar.kind};
     if(mode==='Drive'){
       const wheelbase=vehicle==='Microbus'?3.44:vehicle==='Car'?2.58:1.35;
-      const rise=offset=>terrain.heightAt(state.x+Math.sin(state.heading)*offset,state.z+Math.cos(state.heading)*offset);
+      const rise=offset=>movementHeight(mode,{
+        x:state.x+Math.sin(state.heading)*offset,z:state.z+Math.cos(state.heading)*offset,
+      },terrain,spatial);
       avatar.pitch=-Math.atan2(rise(wheelbase/2)-rise(-wheelbase/2),wheelbase);
     }
     if(mode==='Drive') model.current.rotation.set(avatar.pitch,state.heading,0,'YXZ');
@@ -174,7 +176,7 @@ export function Traversal({ outfit, running, obstacles,player,vehicle,night,mode
       onFocus(lastFocus.current);
     }
     const dx = Math.sin(state.heading), dz = Math.cos(state.heading);
-    const distance = mode === 'Fly' ? 36 : mode === 'Walk' ? firstPerson?0:5.85 : vehicle==='Microbus' ? 13 : vehicle==='Car' ? 10.5 : 7.8;
+    const distance = mode === 'Sail' ? 10.5 : mode === 'Fly' ? 36 : mode === 'Walk' ? firstPerson?0:5.85 : vehicle==='Microbus' ? 13 : vehicle==='Car' ? 10.5 : 7.8;
     const eye = mode === 'Walk' ? firstPerson?1.66:2.24 : Math.max(3.5, distance * .32);
     let clear=distance;
     if (mode==='Walk'||mode==='Drive') {

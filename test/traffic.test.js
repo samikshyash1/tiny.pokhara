@@ -79,3 +79,47 @@ test('a mapped crossing permits a continuous change of verge',()=>{
   }
   assert.ok(p.x<0 && p.z<40);
 });
+
+import { carryTraffic,stepActor } from '../src/simulation/mobility.js';
+import { project } from '../src/geo/projection.js';
+import { openingFocus } from '../src/geo/config.js';
+import { intersections } from '../src/simulation/signals.js';
+test('Lakeside simulation remains finite and carries traffic through tile updates',()=>{
+  const chunks=district(openingFocus),index=createSpatialIndex(chunks),focus=project(openingFocus);
+  const scene=population(chunks,focus,terrain,index);
+  scene.signals=intersections(chunks,focus);
+  let peak=0;
+  for(let i=0;i<600;i++){
+    let count=0;
+    for(const a of scene.actors){
+      stepActor(a,1/30,scene,terrain,index,null);
+      if(a.hidden) continue;
+      assert.ok([a.x,a.y,a.z,a.heading,a.speed].every(Number.isFinite));
+      if(a.kind!=='Walk') count++;
+    }
+    peak=Math.max(peak,count);
+  }
+  assert.ok(peak>0);
+  const next=population(chunks,focus,terrain,index);
+  carryTraffic(scene.actors,next);
+  for(const car of next.actors.filter(a=>!a.hidden && a.kind!=='Walk')){
+    assert.ok(scene.actors.some(a=>a.x===car.x && a.z===car.z));
+  }
+});
+
+test('junction timing stops an approaching vehicle and releases it on green',()=>{
+  const roads=[start,turn,road(5,2,[-40,40],[0,40])];
+  const signals=intersections([{roads}],[0,40]);
+  const p={...lanePosition(start,.65,1,false,terrain),road:start,t:.65,sign:1,kind:'Car',path:[{road:turn,sign:1}],phase:0,speed:5,wanted:6,waiting:0};
+  const scene={actors:[p],stops:[],signals};
+  const original=Date.now;
+  try{
+    Date.now=()=>16000;
+    for(let i=0;i<120;i++) traffic(p,1/30,scene,terrain,spatial,null);
+    assert.ok(p.z<34 && p.speed===0);
+    Date.now=()=>30000;
+    for(let i=0;i<150;i++) traffic(p,1/30,scene,terrain,spatial,null);
+    assert.equal(p.road,turn);
+    assert.ok(p.speed>0);
+  }finally{Date.now=original;}
+});

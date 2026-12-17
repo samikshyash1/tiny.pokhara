@@ -38,7 +38,7 @@ export function mixer(ctx,listener,actors){
     stereo.connect(gain).connect(channels[channel]);
     return stereo;
   };
-  let nextVoice=2,nextHorn=5,last=-1,nextWind=0,enabled=false,onboard=false;
+  let nextVoice=2,nextHorn=5,nextManual=0,last=-1,nextWind=0,enabled=false,onboard=false;
   function tick(){
     if(!enabled || ctx.state!=='running') return;
     const now=ctx.currentTime;
@@ -82,7 +82,7 @@ export function mixer(ctx,listener,actors){
       const f=(engine.kind==='Microbus'?42:60)+Math.abs(engine.speed??0)*5;
       engineTone.frequency.setTargetAtTime(f,now,.12);
     }
-    engineGain.gain.setTargetAtTime(engine?.08/(1+(engine===ear?0:carRange)*.15):0,now,.15);
+    engineGain.gain.setTargetAtTime(engine ? .08/(1+(engine===ear?0:carRange)*.15) : 0,now,.15);
   }
   const engineGain=ctx.createGain(),engineTone=ctx.createOscillator();
   engineGain.gain.value=0;
@@ -101,7 +101,10 @@ export function mixer(ctx,listener,actors){
       }
     },
     honk(kind){
-      if(enabled && ctx.currentTime>=nextHorn) nextHorn=horn(ctx,channels.Horns,kind);
+      if(enabled && ctx.currentTime>=nextManual){
+        nextHorn=horn(ctx,channels.Horns,kind);
+        nextManual=ctx.currentTime+1.2;
+      }
     },
     close(){
       abort.abort();

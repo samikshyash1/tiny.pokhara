@@ -77,3 +77,21 @@ export function stepActor(actor,dt,scene,terrain,spatial,player) {
   if(actor.kind!=='Walk') return traffic(actor,dt,scene,terrain,spatial,player);
   return pedestrian(actor,dt,scene,terrain,spatial,player);
 }
+
+// Only retain trips whose remaining edges still belong to the active network.
+export function carryTraffic(previous,scene){
+  let index=0;
+  const slots=scene.actors.filter(a=>a.kind!=='Walk');
+  const loaded=road=>scene.links.get(road.a)?.includes(road) && scene.links.get(road.b)?.includes(road);
+  for(const actor of previous){
+    if(index===slots.length) break;
+    if(actor.hidden || actor.kind==='Walk' || !loaded(actor.road)) continue;
+    if(scene.actors.some(p=>p.kind==='Walk' && Math.hypot(p.x-actor.x,p.z-actor.z)<3)) continue;
+    const path=[];
+    for(const edge of actor.path){
+      if(!loaded(edge.road)) break;
+      path.push(edge);
+    }
+    Object.assign(slots[index++],actor,{path});
+  }
+}

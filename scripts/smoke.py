@@ -28,6 +28,9 @@ with sync_playwright() as pw:
         return page.get_by_role('button',name=label,exact=True)
     page.get_by_text('View',exact=True).click()
     assert button('Sunrise').get_attribute('aria-pressed') == 'true'
+    button('Run pace').click()
+    assert button('Run pace').get_attribute('aria-pressed') == 'true'
+    page.get_by_label('Outfit').select_option(label='Jacket')
     cycle = page.get_by_label('Day / night cycle')
     cycle.check()
     for preset in ['Day', 'Night', 'Sunrise']:
@@ -35,14 +38,28 @@ with sync_playwright() as pw:
         assert button(preset).get_attribute('aria-pressed') == 'true'
         assert not cycle.is_checked()
     page.keyboard.press('Escape')
+    button('Sound off').click()
+    button('Sound on').wait_for()
+    page.get_by_label('Audio settings').click()
+    assert page.get_by_role('slider').count() == 6
+    page.keyboard.press('Escape')
     for mode in ['Motorcycle','Scooter','Car','Microbus']:
         button('Drive').click()
         button(mode).click()
         page.keyboard.press('Escape')
         assert page.locator('main').get_attribute('data-mode')=='Drive'
         assert not page.locator('.vehicle-choices').count()
+        page.keyboard.down('w')
+        page.keyboard.down('a')
+        page.wait_for_timeout(400)
+        page.keyboard.up('a')
+        page.keyboard.up('w')
+        page.keyboard.press('h')
+        page.keyboard.down('Space')
+        page.wait_for_timeout(350)
+        page.keyboard.up('Space')
     page.wait_for_timeout(1900)
-    page.screenshot(path='data/car.png')
+    page.screenshot(path='data/microbus.png')
     button('Walk').click()
     page.keyboard.down('w')
     page.wait_for_timeout(400)

@@ -61,7 +61,7 @@ export function Facades({chunks,focus,terrain,spatial,night,shadows}) {
         } else if(width>4 && distance<110){
           const u=width*.31;
           const [a,,c]=at(u,0,1);
-          if((food || grocery) && !spatial.nearestRoad(a,c,5,true) && !spatial.blocksBuilding(a,c,.53,2)){
+          if((food || grocery) && !spatial.nearestRoad(a,c,3.5,true) && !spatial.blocksBuilding(a,c,.53,2)){
             box(u,.48,1,1.26,.92,.68,'#996539');
             if(food) for(const side of [-1,1]) box(u+side*.96,.25,1,.45,.5,.45,style.trim);
             else for(let i=-2;i<=2;i++) box(u+i*.22,1,1,.2,.21,.48,i%2?'#e47039':'#96b746');

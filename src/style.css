@@ -158,3 +158,11 @@ main:has(.place-card) .tile-status { top: 5.2rem; bottom: auto; }
 .time-options button[aria-pressed="true"] { background: #274c4b; color: white; }
 .vehicle-choices { max-width: 94vw; flex-wrap: wrap; justify-content: center; width: max-content; }
 .mixer label { display:flex; align-items:center; justify-content:space-between; gap:.6rem; } .mixer input {width:7rem; accent-color:#274c4b;}
+
+.option-panel strong { padding:.15rem .25rem 0; font-weight:600; }
+.option-panel select { background:white; border:1px solid var(--line); border-radius:.4rem; padding:.32rem; }
+.movement button[aria-pressed=true] { background:#274c4b; color:white; }
+@media (max-width:760px) {
+  .world-options:has(details[open]) { z-index:20; }
+  .option-panel { width:min(16rem,90vw); max-height:calc(100dvh - 10rem); }
+}

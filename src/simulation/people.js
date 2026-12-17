@@ -81,3 +81,15 @@ export function person(draw,seed,phase,stride,role='walker',{run=0,breath=phase,
     box('round',side*.246,ey-.295*Math.cos(fore),ez-.295*Math.sin(fore),.095,.14,.112,tone);
   }
 }
+
+// Keep a moving silhouette when the full rig is only a few pixels wide.
+export function distantPerson(draw,{seed,phase,stride,role}){
+  const seated=role==='seated',drop=seated?.29:0;
+  draw('round',0,1.59-drop,0,.26,.32,.26,skin[seed%skin.length]);
+  draw('box',0,1.15-drop,0,.43,.66,.25,cloth[(seed>>>3)%cloth.length]);
+  for(const side of [-1,1]){
+    const angle=side*Math.cos(phase)*stride*.43;
+    draw('box',side*.1,seated?.28:.44,seated?.41:-.42*Math.sin(angle),
+      .16,seated?.54:.87,.17,jeans[(seed>>>6)%4],angle);
+  }
+}

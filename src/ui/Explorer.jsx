@@ -129,7 +129,11 @@ export function Explorer({ outfit, setOutfit, listener, obstacles, running, setR
   useEffect(() => () => { audio.current?.mix.close().catch(() => {}); }, []);
 
   function closeOtherOptions(event) {
-    if (!event.currentTarget.open) return;
+    if (!event.currentTarget.open) {
+      if(event.currentTarget.contains(document.activeElement)) document.activeElement.blur();
+      return;
+    }
+    window.dispatchEvent(new window.Event('city-pause'));
     for (const sibling of event.currentTarget.parentElement.querySelectorAll('details[open]')) {
       if (sibling !== event.currentTarget) sibling.open = false;
     }
@@ -247,10 +251,11 @@ export function Explorer({ outfit, setOutfit, listener, obstacles, running, setR
             }}>{place.name}</button>) : <p>No saved places yet.</p>}
           </div>
         </details>
-        <button className="sound" type="button" aria-pressed={sound} onClick={toggleSound}>{sound ? 'Sound on' : 'Sound off'}</button>
+        <button className="sound" type="button" aria-pressed={sound} onClick={event=>{event.currentTarget.blur();toggleSound();}}>{sound ? 'Sound on' : 'Sound off'}</button>
         <details onToggle={closeOtherOptions}>
-          <summary aria-label="Audio settings">♫</summary>
+          <summary title="Audio settings" aria-label="Audio settings">♫</summary>
           <div className="option-panel mixer">
+            <strong>{sound?'Audio levels':'Enable sound to listen'}</strong>
             {Object.entries(levels).map(([key,value])=><label key={key}>{key}
               <input aria-label={key+' volume'} type="range" min="0" max="1" step=".05" value={value}
                 onChange={event=>setLevels({...levels,[key]:Number(event.target.value)})}/>
@@ -261,10 +266,12 @@ export function Explorer({ outfit, setOutfit, listener, obstacles, running, setR
         {sceneAvailable && <details onToggle={closeOtherOptions}>
           <summary>View</summary>
           <div className="option-panel">
+          <strong>Walking pace</strong>
           <div className="time-options" role="group" aria-label="Walking pace">
             {['Walk','Run'].map((pace,i)=><button key={pace} aria-label={pace+' pace'}
               aria-pressed={running===Boolean(i)} onClick={()=>setRunning(Boolean(i))}>{pace}</button>)}
           </div>
+          <strong>Time of day</strong>
           <div className="time-options" role="group" aria-label="Time of day">
             {Object.entries(presets).map(([name, value]) =>
               <button type="button" key={name} aria-pressed={!layers.cycle && hour === value}
@@ -295,7 +302,11 @@ export function Explorer({ outfit, setOutfit, listener, obstacles, running, setR
           <button type="button" aria-label="Move forward" {...hold('KeyW')}>▲</button>
           <button type="button" aria-label="Move back" {...hold('KeyS')}>▼</button>
           <button type="button" aria-label="Steer right" {...hold('KeyD')}>▶</button>
-          {mode === 'Drive' && <button type="button" {...hold('Space')}>Brake</button>}
+          {mode === 'Walk' && <button type="button" aria-pressed={running} onClick={()=>setRunning(!running)}>Run</button>}
+          {mode === 'Drive' && <>
+            <button type="button" {...hold('Space')}>Brake</button>
+            <button type="button" disabled={!sound} onClick={()=>audio.current?.mix.honk(vehicle)}>Horn</button>
+          </>}
           {mode === 'Fly' && <>
             <button type="button" {...hold('KeyQ')}>Descend</button>
             <button type="button" {...hold('KeyE')}>Climb</button>
