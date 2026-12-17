@@ -9,6 +9,22 @@ export function vehicle(draw,{kind,seed,phase},night) {
     box(x,r,z,w+.022,.055,r*1.21,'#374246',phase);
   };
   const lamp=(x,y,z,w,color)=>draw(night?'lit':'box',x,y,z,w,.14,.075,color);
+  if(kind==='Bus' || kind==='Delivery'){
+    const bus=kind==='Bus',length=bus?8:4.9,end=length/2;
+    box(0,1.43,0,2.21,2.24,length,paint);
+    box(0,2.61,0,2.24,.16,length,'#e4e4d8');
+    box(0,1.87,end,2.06,1.19,.07,glass);
+    box(0,.54,end,2.22,.22,.09,steel);
+    for(const side of [-1,1]){
+      for(const z of [-end*.64,end*.64]) tyre(side*1.01,z,.42,.26);
+      for(let i=0;i<(bus?6:1);i++) box(side*1.11,1.88,end-.73-i*1.29,.05,1.01,1.14,glass);
+      box(side*1.11,1.17,0,.06,.18,length,'#f8cb4f');
+      lamp(side*.84,.8,end,.37,'#ffeeac');
+      lamp(side*.84,.8,-end,.37,'#ff4131');
+    }
+    if(!bus) for(const x of [-.5,.5]) box(x,1.53,-end,.95,1.8,.07,steel);
+    return;
+  }
   if(kind==='Microbus'){
     box(0,.79,0,1.93,1.07,5.22,'#f7f2de');
     box(0,1.72,-.13,1.87,1.03,4.94,glass);
@@ -34,7 +50,8 @@ export function vehicle(draw,{kind,seed,phase},night) {
     box(.995,1.14,-.13,.04,.05,.18,steel);
     return;
   }
-  if(kind==='Car'){
+  if(kind==='Car' || kind==='Taxi'){
+    if(kind==='Taxi') box(0,1.59,0,.57,.22,.29,'#ffd037');
     box(0,.61,0,1.77,.62,4.1,paint);
     box(0,1.133,-.24,1.56,.54,2.38,glass);
     box(0,1.431,-.24,1.65,.11,2.45,paint);

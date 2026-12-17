@@ -102,7 +102,7 @@ export function advanceMovement(mode, state, input, dt, terrain, spatial, covere
         || spatial.blocksBuilding(x, z, config.radius, config.clearance)
         || input.obstacles?.some(p=>{
           const gap=Math.hypot(p.x-x,p.z-z);
-          return !p.hidden && gap<config.radius+(p.kind==='Car'?1.8:.7)
+          return !p.hidden && gap<config.radius+({Car:1.8,Taxi:1.8,Bus:3.8,Microbus:2.5,Delivery:2.4}[p.kind]??.7)
             && gap<=Math.hypot(p.x-state.x,p.z-state.z);
         })) {
         state.speed = 0;
