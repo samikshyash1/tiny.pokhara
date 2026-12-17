@@ -379,10 +379,18 @@ export function World({ reportRide, profile, outfit, listener, running, hour,rou
     trees.geometry.dispose();
     trees.material.dispose();
   }, [materials, waterMaterial, roadMaterial, trees]);
+  const surroundings=useMemo(()=>{
+    const [x,z]=detailFocus;
+    const lake=[[0,0],[70,0],[-70,0],[0,70],[0,-70]].some(([u,v])=>spatial.waterAt(x+u,z+v));
+    const green=chunks.some(c=>c.trees.some(([u,v])=>Math.hypot(x-u,z-v)<110)) ||
+      Boolean(patios?.plants.length) || Math.hypot(x+2020,z-780)<185;
+    return {lake,green};
+  },[chunks,detailFocus,spatial,patios]);
   useFrame(({camera}, delta) => {
     listener.current=mode==='Explore'
       ? {x:detailFocus[0],z:detailFocus[1],heading:Math.atan2(detailFocus[0]-camera.position.x,detailFocus[1]-camera.position.z)}
       : player.current;
+    if(listener.current) Object.assign(listener.current,surroundings);
     if (!layers.activity || !layers.water) return;
     const offset = waterMaterial.normalMap.offset;
     offset.x = (offset.x + Math.min(delta, .05) * .055) % 1;
