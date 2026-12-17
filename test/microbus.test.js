@@ -51,6 +51,7 @@ test('Lakeside boarding, travel and exit follow the mapped road with bounded ste
     assert.ok(spatial.nearestRoad(bus.x,bus.z,3));
   }
   assert.equal(bus.state,'stopped');
+  assert.ok(bus.distance<route.path.at(-1).end-8);
   assert.ok(Math.hypot(bus.x+2745.597,bus.z+419.696)<9);
   interact(bus,walker,terrain,spatial,[{kind:'Car',...local(bus,2,.63)}]);
   assert.equal(bus.state,'stopped');
@@ -58,6 +59,7 @@ test('Lakeside boarding, travel and exit follow the mapped road with bounded ste
   assert.equal(bus.state,'exiting');
   for(let i=0;i<520;i++){
     const pose=advanceShuttle(bus,1/60,terrain,spatial,[]);
+    if(bus.state==='leaving') assert.ok(Number.isFinite(pose?.heading));
     if(pose) Object.assign(walker,pose);
   }
   assert.equal(bus.state,'arrived');

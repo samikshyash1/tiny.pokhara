@@ -119,13 +119,17 @@ export function Traversal({ route,signals,reportRide,profile, outfit, running, o
       const view = parseView(window.location.hash);
       const previous=player.current;
       const start = traversalStart(mode, spatial,previous?[previous.x,previous.z]:view && project(view.coordinates));
-      if (mode==='Walk' && !spatial.covered(start.x,start.z)) return;
-      if (!start) return;
+      if (!start || (mode==='Walk' && !spatial.covered(start.x,start.z))) return;
       location.current = { ...start, altitude: terrain.heightAt(start.x, start.z) + 140, speed: 0, sideSpeed: 0, climb: 0 };
       target.current.copy(camera.getWorldDirection(chase.current).multiplyScalar(20).add(camera.position));
     }
     const state = location.current;
-    if(passenger.tick(dt,state,actors[0],target.current)) return;
+    if(passenger.tick(dt,state,actors[0],target.current)){
+      pressed.current.clear();
+      input.current.clear();
+      if(firstPerson) setFirstPerson(false);
+      return;
+    }
     if (mode==='Drive' && state.vehicle!==vehicle) {
       Object.assign(state,{vehicle,speed:0,steering:0});
     }

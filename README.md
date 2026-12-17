@@ -1,8 +1,8 @@
 # Tiny Pokhara · सानो पोखरा
 
-The default scene opens at sunrise in Walk on Lakeside Road. Open **View** to choose **Sunrise**, **Day** or **Night**. Choosing a preset stops the accelerated cycle. Rain is optional and the live weather report is independent of the simulated sky.
+Choose a character and outfit in the opening preview. **View → Edit character** reopens the wardrobe. The default scene opens at sunrise in Walk on Lakeside Road. Open **View** to choose **Sunrise**, **Day** or **Night**. Choosing a preset stops the accelerated cycle. Rain is optional and the live weather report is independent of the simulated sky.
 
-Use WASD and mouse or touch look, Shift to run, V to toggle first person, and Escape to dismiss menus. Drive offers a motorcycle, scooter and car. Explore supports orbit, zoom, layer controls, favorites and shared camera URLs. Existing #view links open in Explore.
+Use WASD and mouse or touch look, Shift to run, V to toggle first person, and Escape to dismiss menus. Drive offers a motorcycle, scooter, car and microbus. Explore supports orbit, zoom, layer controls, favorites and shared camera URLs. Existing #view links open in Explore.
 
 Search loads the full snapshot independently from visible tiles. Select a destination to preview walking or driving routes from your prior position. Distances cover the graph only. The two gaps indicate the distance to the nearest graph nodes. Travel time uses fixed estimates of 1.4 m/s walking and 6.9 m/s driving. This is a simulation with incomplete access data.
 
@@ -32,6 +32,12 @@ Run `npm test`, `npm run lint` and `npm run build`. For the optional offline bro
 The versioned geographic snapshot is served from public/city. Missing manifests or ?legacy select the older OpenFreeMap vector loader. City and skyline elevation tiles are served locally with remote elevation fallback for the city. Weather and optional photos require network access. The View menu provides environmental controls. Disable pedestrians and traffic, rain and animation for on-demand Explore rendering.
 
 Audio is opt-in. Use ♫ for channel levels and H for the driving horn. Melodies and effects are synthesized in Web Audio. The original Nepali dialogue in public/voices was synthesized offline using eSpeak NG via scripts/voices.py.
+
+## Ride the Lakeside microbus
+
+In Walk, wait for the green shuttle at the opening location. Turn on **Sound** for the original instrumental radio. Press **F** or tap **Board microbus**. A second passenger enters first. Drag to look around inside. Press **F** to request a stop, then again to exit once the doorway is clear. If the curb is blocked en route, continue to another spot.
+
+This is a single short passenger service toward Hallan Chowk. Traffic vehicles cannot be boarded. **Drive → Microbus** uses a separate vehicle. Music plays only inside the passenger service.
 
 ## Street controls
 

@@ -66,7 +66,7 @@ export function usePassenger({mode,route,terrain,spatial,signals,obstacles,repor
       camera.updateProjectionMatrix();
     }
     if(outside) return false;
-    const point=pose??(bus.state==='leaving'?bus.steps.at(-1):{...local(bus,.55,-.83),y:bus.y+.46,heading:bus.heading});
+    const point=pose??{...local(bus,.55,-.83),y:bus.y+.46,heading:bus.heading};
     gait(avatar,Math.hypot(point.x-state.x,point.z-state.z),dt);
     Object.assign(state,{x:point.x,z:point.z,heading:point.heading,speed:0,sideSpeed:0});
     player.current={...state,kind:inside?'Microbus':'Walk',speed:bus.speed,shuttle:bus};

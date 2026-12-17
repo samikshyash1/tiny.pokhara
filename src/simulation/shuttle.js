@@ -27,7 +27,8 @@ export function shuttleRoute(chunks){
     path.push({road,x,z,dx:(u-x)/distance,dz:(v-z)/distance,start:length,end:length+distance});
     length+=distance;
   }
-  return {path,length:length-5};
+  // Leave half a metre before the signal stop line so a red light cannot block unloading.
+  return {path,length:length-8.5};
 }
 function center(route,d){
   const edge=route.path.find(e=>e.end>=d)??route.path.at(-1);
@@ -135,6 +136,7 @@ export function advanceShuttle(bus,dt,terrain,spatial,others,signals){
       bus.time=0;
     }
   }
+  if(bus.state==='leaving') return {...bus.steps.at(-1),heading:bus.heading};
   if(bus.state!=='riding') return;
   let room=bus.route.length-bus.distance;
   const ahead=busPoint(bus.route,Math.min(bus.route.length,bus.distance+8));
