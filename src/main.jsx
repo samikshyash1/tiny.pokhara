@@ -1,3 +1,4 @@
+import { rememberCharacter } from './simulation/wardrobe.js';
 import { activeTiles, loadRecord, snapshot } from './geo/dataset.js';
 import { openingFocus } from './geo/config.js';
 import { unproject,project } from './geo/projection.js';
@@ -60,6 +61,9 @@ function App() {
   const listener = useRef(null);
   const player = useRef(null);
   const [profile,setProfile]=useState(null);
+  useEffect(()=>{
+    if(profile) rememberCharacter(profile);
+  },[profile]);
   const [editing,edit]=useState(false);
   const outfit=profile?.outfit??'T-shirt';
   const [ride,reportRide]=useState(null);

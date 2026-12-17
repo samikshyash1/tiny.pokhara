@@ -128,6 +128,12 @@ with sync_playwright() as pw:
     assert page.locator('dialog').evaluate('d=>d.scrollWidth<=d.clientWidth+1')
     page.screenshot(path=out/'mobile.png')
     button('Save character').click()
+    page.get_by_role('dialog').wait_for(state='hidden')
+    page.reload()
+    assert button('Girl').get_attribute('aria-pressed') == 'true'
+    assert page.get_by_label('hairstyle').input_value() == 'Bob'
+    assert page.get_by_label('fabric 3',exact=True).get_attribute('aria-pressed') == 'true'
+    assert page.locator('dialog').get_by_label('outfit').input_value() == 'Jacket'
     assert not errors,errors
     browser.close()
 server.shutdown()

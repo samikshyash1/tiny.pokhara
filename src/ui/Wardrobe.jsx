@@ -1,23 +1,11 @@
 import { useEffect,useRef,useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Actors } from '../world/Actors.jsx';
-import { outfits } from '../simulation/people.js';
+import { choices,colors,loadCharacter } from '../simulation/wardrobe.js';
 
-const choices={
-  type:['Boy','Girl'], hairstyle:['Short','Side part','Bun','Ponytail','Bob'],
-  outfit:outfits,footwear:['Sneakers','Boots','Casual shoes'],accessory:['None','Backpack','Cap','Glasses'],
-};
-const colors={
-  skin:['#885338','#a36542','#c88b63','#db9f73','#ecba94'],
-  hair:['#20191b','#392727','#58342b','#7f5142','#393536'],
-  fabric:['#196a79','#b94e49','#f0ba49','#eee5d2','#456e50','#72519d','#263651','#c66a8c'],
-};
-export const initial={type:'Boy',skin:colors.skin[2],hair:colors.hair[0],hairstyle:'Short',outfit:outfits[0],
-  footwear:'Sneakers',fabric:colors.fabric[0],accessory:'Backpack'};
-
-export default function Wardrobe({profile=initial,save,editing}){
+export default function Wardrobe({profile,save,editing}){
   const dialog=useRef(null);
-  const [look,setLook]=useState(profile);
+  const [look,setLook]=useState(()=>profile??loadCharacter());
   const [angle,rotate]=useState(-.34);
   useEffect(()=>{
     const node=dialog.current;
@@ -42,7 +30,7 @@ export default function Wardrobe({profile=initial,save,editing}){
       </div>
       <div className="wardrobe-options">
         <div className="time-options">{choices.type.map(type=><button key={type} aria-pressed={look.type===type}
-          onClick={()=>setLook({...look,type,hairstyle:type==='Girl'?'Ponytail':'Short'})}>{type}</button>)}</div>
+          onClick={()=>type!==look.type && setLook({...look,type,hairstyle:type==='Girl'?'Ponytail':'Short'})}>{type}</button>)}</div>
         {Object.entries(choices).slice(1).map(([key,items])=><label key={key}>{key}
           <select value={look[key]} onChange={e=>change(key,e.target.value)}>{items.map(v=><option key={v}>{v}</option>)}</select>
         </label>)}
