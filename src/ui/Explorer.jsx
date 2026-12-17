@@ -105,7 +105,7 @@ export function Explorer({ ride, editCharacter, outfit, setOutfit, listener, obs
   const audio = useRef(null);
   const [levels,setLevels]=useState(defaults);
   const [muted,setMuted]=useState(false);
-  const onboard=mode==='Drive' && vehicle==='Microbus';
+  const onboard=mode==='Walk' && Boolean(ride?.inside);
   useEffect(()=>{
     const apply=()=>audio.current?.mix.set(sound && !document.hidden,
       {...levels,Microbus:muted?0:levels.Microbus},onboard);
@@ -228,7 +228,7 @@ export function Explorer({ ride, editCharacter, outfit, setOutfit, listener, obs
         <button disabled={!ride.enabled} onClick={e=>{e.currentTarget.blur();window.dispatchEvent(new window.Event('shuttle'));}}>
           {ride.enabled && <kbd>F</kbd>} {ride.action}
         </button>
-        {ride.inside && <small>Passenger · Drag to look around</small>}
+        {ride.inside && <small>Passenger · {sound?'Drag to look around':'Enable sound for the radio'}</small>}
       </div>}
       {sceneAvailable && !ride?.locked && <nav className="mode-bar" aria-label="Traversal mode">
         {vehiclesOpen && <div className="vehicle-choices" role="group" aria-label="Select vehicle">

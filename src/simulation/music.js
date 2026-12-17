@@ -23,17 +23,19 @@ export function note(ctx,out,time,freq,duration,volume,type='sine',end=freq){
   osc.stop(time+duration+.01);
 }
 
-export function playlist(ctx,out,quiet=false){
+export function playlist(ctx,out){
   let track=-1,index=0,time=ctx.currentTime;
   return ()=>{
     if(time<ctx.currentTime) time=ctx.currentTime;
     while(time<ctx.currentTime+.18){
       if(!index) track=nextTrack(track);
-      const beat=(quiet?.48:.23)+track*.018;
-      const pitch=(quiet?196:294)*2**(songs[track][index%24]/12);
-      note(ctx,out,time,pitch,beat*2,.105,quiet?'sine':'triangle');
-      if(index%6===0) note(ctx,out,time,quiet?98:147,beat*7,.08);
-      if(!quiet && index%3!==2) note(ctx,out,time,index%3?230:140,.16,.13,'sine',66);
+      const beat=.23+track*.018;
+      const pitch=294*2**(songs[track][index%24]/12);
+      note(ctx,out,time,pitch,beat*2,.105,'triangle');
+      // Offset the second voice like a bowed response near the cadence.
+      if(index%12>=9) note(ctx,out,time+.027,pitch*.5,beat*2.6,.057,'triangle',pitch*.506);
+      if(index%6===0) note(ctx,out,time,147,beat*7,.08);
+      if(index%3!==2) note(ctx,out,time,index%3?230:140,.16,.13,'sine',66);
       index=(index+1)%96;
       time+=beat;
     }

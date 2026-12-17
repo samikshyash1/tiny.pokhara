@@ -159,7 +159,7 @@ export function Traversal({ route,signals,reportRide,profile, outfit, running, o
     avatar.heading=mode==='Walk' ? avatar.heading+Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-18*dt)) : state.heading;
     avatar.roll=mode==='Drive' && ['Motorcycle','Scooter'].includes(vehicle)?Math.min(1,Math.abs(state.speed)/5)*state.steering*.19:0;
     Object.assign(avatar,{detailed:true,steering:state.steering,profile,outfit,hidden:firstPerson,role:'player',kind:mode==='Drive'?vehicle:'Walk',x:state.x,y,z:state.z});
-    player.current={x:state.x,z:state.z,heading:state.heading,speed:state.speed,kind:avatar.kind,shuttle:passenger.bus};
+    player.current={x:state.x,z:state.z,heading:state.heading,speed:mode==='Walk'?travel/Math.max(.001,dt):state.speed,kind:mode==='Walk'?avatar.kind:mode==='Drive'?vehicle:mode,shuttle:passenger.bus};
     if(mode==='Drive'){
       const wheelbase=vehicle==='Microbus'?3.44:vehicle==='Car'?2.58:1.35;
       const rise=offset=>movementHeight(mode,{

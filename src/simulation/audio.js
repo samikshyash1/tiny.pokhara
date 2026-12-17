@@ -1,6 +1,6 @@
 import { note,playlist } from './music.js';
 
-export const defaults={Music:.22,Crowd:.45,Engines:.38,Horns:.35,Microbus:.55,Environment:.35};
+export const defaults={Footsteps:.36,Crowd:.45,Engines:.38,Horns:.35,Microbus:.55,Environment:.35};
 
 export function bearing(listener,source){
   const dx=source.x-listener.x,dz=source.z-listener.z;
@@ -24,7 +24,17 @@ export function mixer(ctx,listener,actors){
     channels[name]=ctx.createGain();
     channels[name].connect(master);
   }
-  const street=playlist(ctx,channels.Music,true),bus=playlist(ctx,channels.Microbus);
+  // A single dry speaker and a quiet early reflection inside the passenger cabin.
+  const grille=ctx.createBiquadFilter(),speaker=ctx.createStereoPanner();
+  grille.type='lowpass';
+  grille.frequency.value=3900;
+  const echo=ctx.createDelay(.1),returnGain=ctx.createGain();
+  echo.delayTime.value=.026;
+  returnGain.gain.value=.16;
+  grille.connect(speaker).connect(channels.Microbus);
+  grille.connect(echo).connect(returnGain).connect(channels.Microbus);
+  channels.Microbus.gain.value=0;
+  const bus=playlist(ctx,grille);
   const clips=[];
   const abort=new AbortController();
   for(let i=0;i<12;i++) fetch('/voices/'+i+'.wav',{signal:abort.signal})
@@ -38,12 +48,15 @@ export function mixer(ctx,listener,actors){
     stereo.connect(gain).connect(channels[channel]);
     return stereo;
   };
+  let nextStep=0;
   let nextVoice=2,nextHorn=5,nextManual=0,last=-1,nextWind=0,enabled=false,onboard=false;
   function tick(){
     if(!enabled || ctx.state!=='running') return;
     const now=ctx.currentTime;
-    if(onboard) bus();
-    else street();
+    if(onboard){
+      speaker.pan.setTargetAtTime(Math.sin(listener.current?.shuttle?.yaw??0)*.61,now,.08);
+      bus();
+    }
     if(now>=nextWind){
       nextWind=now+1+Math.random()*3;
       const f=1550+Math.random()*960;
@@ -51,6 +64,10 @@ export function mixer(ctx,listener,actors){
     }
     const ear=listener.current;
     if(!ear) return;
+    if(!onboard && ear.kind==='Walk' && Math.abs(ear.speed)>.27 && now>=nextStep){
+      nextStep=now+(Math.abs(ear.speed)>3?.258:.4);
+      note(ctx,channels.Footsteps,now,117+Math.random()*28,.096,.125,'triangle',44);
+    }
     let walker,car,walkRange=34,carRange=42;
     for(const actor of actors.current){
       if(actor.hidden) continue;
@@ -93,11 +110,12 @@ export function mixer(ctx,listener,actors){
   return {
     set(active,levels,riding){
       enabled=active;
-      onboard=riding;
+      onboard=active && riding && levels.Microbus>0;
       master.gain.setTargetAtTime(active?1:0,ctx.currentTime,.045);
       for(const [name,value] of Object.entries(levels)){
-        const silent=name==='Microbus'?!riding:name==='Music' && riding;
-        channels[name].gain.setTargetAtTime(silent?0:value,ctx.currentTime,.13);
+        const cabin=name==='Microbus';
+        const gain=cabin?(onboard?value:0):value*(riding?.52:1);
+        channels[name].gain.setTargetAtTime(gain,ctx.currentTime,cabin && !onboard?.036:.13);
       }
     },
     honk(kind){
