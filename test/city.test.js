@@ -52,3 +52,14 @@ test('eight study areas resolve to sourced records with reachable walking and dr
     }
   }
 });
+
+import { park,campus,hospital,gates } from '../src/geo/grounds.js';
+import { containsPoint } from '../src/geo/spatial.js';
+test('site pins are inside source polygons and gate locations use mapped paths',()=>{
+  const [x,z]=project(searchPlaces(places,'Manipal Teaching Hospital')[0].coordinates);
+  assert.ok(containsPoint(hospital,x,z) && containsPoint(campus,x,z));
+  assert.ok(containsPoint(park,...project(searchPlaces(places,'Basundhara Park')[0].coordinates)));
+  const ways=load('graph').ways;
+  for(const {point,road} of gates) assert.ok(ways.some(([tags,nodes])=>'way/'+tags.id===road &&
+    nodes.some(([,a,b])=>Math.hypot(a-point[0],b-point[1])<.01)));
+});

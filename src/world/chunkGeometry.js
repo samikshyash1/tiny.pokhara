@@ -52,6 +52,7 @@ export function buildingGeometry(buildings, terrain) {
       || Object.hasOwn(Color.NAMES, colour.toLowerCase()));
     const style = styleFor(building);
     const wall = mappedColour ? new Color(colour) : style.wall ? new Color(style.wall) : wallColors[palette];
+    if(!mappedColour && style.wall) wall.offsetHSL(((hash>>4)%9-4)*.007,0,((hash>>>8)%9-4)*.018);
     const base = mappedColour || style.wall ? wall.clone().multiplyScalar(.83) : baseColors[palette];
     const mappedRoof = building.tags?.['roof:colour'];
     const roof = /^#[a-f0-9]{6}$/i.test(mappedRoof) ? new Color(mappedRoof) : roofColors[hash % roofColors.length];

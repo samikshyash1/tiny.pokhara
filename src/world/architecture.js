@@ -4,14 +4,15 @@ const styles = [
   [/hospital|clinic|pharmacy|health/, 'Medical', '#eeeae2', '#21786c'],
   [/school|college|university|kindergarten/, 'Education', '#f6ce8e', '#a13f32'],
   [/hotel|hostel|guest_house|resort/, 'Lodging', '#f3e9d6', '#84502c'],
-  [/shop|restaurant|cafe|retail|fast_food|bakery|market/, 'Retail', '#e6c2a1', '#ac4533'],
+  [/shop|restaurant|cafe|retail|fast_food|bakery|market|grocery|convenience|greengrocer|tea_shop/, 'Retail', '#e6c2a1', '#ac4533'],
   [/office|commercial|bank/, 'Office', '#c0cfd4', '#275375'],
   [/temple|religious|shrine|worship|monastery/, 'Religious', '#d58d62', '#923d27'],
   [/industrial|warehouse|shed|garage|hut|roof|barn|toilets/, 'Utility', '#b4afa6', '#64686b'],
   [/house|residential|apartment|detached/, 'Residential', null, '#684e42'],
 ];
 
-export function styleFor({tags={}, tenants=[]}) {
+export function styleFor({id,tags={}, tenants=[]}) {
+  if(id==='way/591829986') return {family:'Medical',wall:'#f1e7cb',trim:'#246669',basis:'mapped hospital building'};
   const mapped = [tags.building,tags.tourism,tags.amenity,tags.office,tags.shop && 'shop'].join(' ');
   const direct = styles.find(([test]) => test.test(mapped));
   const hinted = tenants.length === 1 && styles.find(([test]) => test.test(tenants[0][1]));

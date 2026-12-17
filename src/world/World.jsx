@@ -1,3 +1,4 @@
+import { Grounds } from './Grounds.jsx';
 import { lighting } from './lighting.js';
 import { containsPoint } from '../geo/spatial.js';
 import { Mountains, Rain } from './Weather.jsx';
@@ -455,6 +456,7 @@ export function World({ outfit, listener, running, hour,route,obstacles, reportF
       {layers.roads && <Street wet={wet} chunks={chunks} focus={detailFocus} night={night} terrain={terrain}/>}
       {layers.life && <CityLife obstacles={obstacles} chunks={chunks} focus={detailFocus} terrain={terrain} spatial={spatial} night={night} shadows={shadows} player={player}/>}
       {layers.buildings && <Facades terrain={terrain} chunks={chunks} focus={detailFocus} spatial={spatial} night={night} shadows={shadows}/>}
+      {layers.landmarks && <Grounds terrain={terrain} spatial={spatial} chunks={chunks} focus={detailFocus}/>}
       {layers.landmarks && <Landmarks terrain={terrain} select={mode === 'Explore' ? onSelect : undefined} focus={detailFocus} shadows={shadows} showPins={mode === 'Explore'} />}
     </>
   );

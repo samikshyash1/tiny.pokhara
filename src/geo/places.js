@@ -4,6 +4,8 @@ const tourism = 'https://tourism.pokharamun.gov.np/packages/cluster';
 const lakes = 'https://ntb.gov.np/phewa-%26-cluster-of-9-lakes';
 
 export const landmarks = [
+  ['way/591829986','Manipal Teaching Hospital','Hospital',[83.99738590717956,28.2359914],'Mapped main building. Entrance and architectural details are illustrative.','https://www.openstreetmap.org/way/591829986'],
+  ['way/503311491','Basundhara Park','Park',[83.96495441557364,28.2030436],'Mapped park and paths with illustrative planting and seating.','https://www.openstreetmap.org/way/503311491'],
   ['lakeside', 'Lakeside Road', 'Waterfront', openingFocus, 'Baidam runs along the eastern shore of Phewa Lake.', lakes],
   ['node/267557051', 'Barahi Path × Lakeside Marg', 'Junction', [83.9574446,28.2082895], 'Mapped intersection of Barahi Path and Lakeside Marg. The local chowk name is unconfirmed.', 'https://www.openstreetmap.org/node/267557051'],
   ['hallan', 'Hallan Chowk Camping Ground', 'Park', [83.95725, 28.21491], 'The mapped camping ground near Hallan Chowk in Lakeside.', 'https://www.openstreetmap.org/way/403057266'],
@@ -25,6 +27,8 @@ export const landmarks = [
   ['airport', 'Pokhara International Airport', 'Airport', [84.014894, 28.183803], 'Pokhara’s international aerodrome. The marker indicates the published airport reference point.', 'https://e-aip.caanepal.gov.np/_uploads/_pdf/37c05275a077384366cf94dba88b4f79.pdf'],
 ];
 const aliases = {
+  'way/591829986':['मणिपाल शिक्षण अस्पताल'],
+  'way/503311491':['बासुनधारा पार्क'],
   hallan: ['Hallan Chok', 'Camping Chowk'],
   damside: ['Dam Side'],
   phewa: ['Fewa Lake', 'Phewa Tal', 'फेवा ताल'],

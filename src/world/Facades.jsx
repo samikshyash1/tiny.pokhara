@@ -49,7 +49,24 @@ export function Facades({chunks,focus,terrain,spatial,night,shadows}) {
         for(let i=-2;i<=2;i++) box(i*width/4,1.18,.11,.09,2.36,.15,'#ddd7c3');
         box(0,2.44,.35,width+.2,.16,.85,style.trim);
         box(0,2.24,.74,width+.2,.28,.06,style.trim);
-        const label=style.shop?.[2] || b.name;
+        const category=style.shop?.[1] || b.tags?.shop || b.tags?.amenity || '';
+        const food=/cafe|restaurant|tea_shop|fast_food/.test(category);
+        const grocery=/grocery|convenience|greengrocer|market/.test(category);
+        const label=style.shop?.[2] || b.name || (food?'चिया घर':grocery?'किराना पसल':'');
+        if(b.id==='way/591829986'){
+          box(0,3.55,1.9,9,.4,4,style.trim);
+          for(const side of [-4,4]) box(side,1.8,3.4,.36,3.6,.36,'#ede6d6');
+          signs.push({label:'Manipal Teaching Hospital',angle,width:8,position:at(0,3.73,3.94),distance:0});
+          for(let i=-5;i<=5;i++) if(Math.abs(i*3)<length/2) box(i*3,b.height/2,.18,.25,b.height,.32,style.trim);
+        } else if(width>4 && distance<110){
+          const u=width*.31;
+          const [a,,c]=at(u,0,1);
+          if((food || grocery) && !spatial.nearestRoad(a,c,5,true) && !spatial.blocksBuilding(a,c,.53,2)){
+            box(u,.48,1,1.26,.92,.68,'#996539');
+            if(food) for(const side of [-1,1]) box(u+side*.96,.25,1,.45,.5,.45,style.trim);
+            else for(let i=-2;i<=2;i++) box(u+i*.22,1,1,.2,.21,.48,i%2?'#e47039':'#96b746');
+          } else if(hash%3===0) for(let i=0;i<12;i++) box(-u,.12+i*.184,.18,width*.32,.17,.05,'#687b80');
+        }
         if (label && distance<95) signs.push({label,angle,width,position:at(0,2.78,.14),distance});
       } else {
         box(0,1.08,.05,1.15,2.16,.12,style.trim);
@@ -58,6 +75,9 @@ export function Facades({chunks,focus,terrain,spatial,night,shadows}) {
       for(let floor=1;floor<floors && floor<12;floor++){
         const base=step*floor;
         box(0,base,.05,length,.13,.18,style.trim);
+        if(distance<110 && length>5){
+          for(const side of [-1,1]) box(side*width*.31,base+step*.53,.08,1.17,1.16,.08,hash%2?'#446373':'#57756e');
+        }
         if (night && (floor+hash)%3) box(0,base+step*.52,.11,1.25,1.05,.05,'#ffcd79',glass);
         if (['Lodging','Residential','Unclassified'].includes(style.family) && (hash+floor)%3) {
           const span=width*(hash%2?.65:.94);
