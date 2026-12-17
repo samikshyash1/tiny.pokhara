@@ -456,7 +456,7 @@ export function World({ outfit, listener, running, hour,route,obstacles, reportF
         })}
       </group>}
       {layers.roads && <Street signals={signals} spatial={spatial} wet={wet} chunks={chunks} focus={detailFocus} night={night} terrain={terrain}/>}
-      {layers.life && <CityLife signals={signals} obstacles={obstacles} chunks={chunks} focus={detailFocus} terrain={terrain} spatial={spatial} night={night} shadows={shadows} player={player}/>}
+      {layers.life && <CityLife landmarks={layers.landmarks} signals={signals} obstacles={obstacles} chunks={chunks} focus={detailFocus} terrain={terrain} spatial={spatial} night={night} shadows={shadows} player={player}/>}
       {layers.buildings && <Facades terrain={terrain} chunks={chunks} focus={detailFocus} spatial={spatial} night={night} shadows={shadows}/>}
       {layers.landmarks && <Grounds terrain={terrain} spatial={spatial} chunks={chunks} focus={detailFocus}/>}
       {layers.landmarks && <Landmarks terrain={terrain} select={mode === 'Explore' ? onSelect : undefined} focus={detailFocus} shadows={shadows} showPins={mode === 'Explore'} />}

@@ -34,3 +34,48 @@ test('car queues behind a stopped vehicle and resumes',()=>{
   for(let i=0;i<30;i++) traffic(actor,.05,scene,terrain,spatial,null);
   assert.ok(actor.speed>2);
 });
+
+import { pedestrian } from '../src/simulation/pedestrians.js';
+import { population } from '../src/simulation/mobility.js';
+
+test('walkers pause for a vehicle, resume and reverse on the same verge at dead ends',()=>{
+  const p={...lanePosition(start,.9,1,true,terrain),seed:9,kind:'Walk',road:start,t:.9,sign:1,scale:1,phase:0,stride:0,speed:0,wanted:1.4};
+  const scene={actors:[p,{x:p.x,z:p.z+2,heading:0,kind:'Car'}],stops:[],links:new Map()};
+  const x=p.x,z=p.z;
+  for(let i=0;i<20;i++) pedestrian(p,.05,scene,terrain,spatial,null);
+  assert.equal(p.z,z);
+  scene.actors.pop();
+  for(let i=0;i<160;i++) pedestrian(p,.05,scene,terrain,spatial,null);
+  assert.ok(p.z<z && p.sign===-1 && p.x===x);
+});
+
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { activeTiles,decodeChunk } from '../src/geo/dataset.js';
+
+function district(center){
+  const {version}=JSON.parse(readFileSync('public/city/manifest.json'));
+  return activeTiles(center).slice(0,4).map(tile=>decodeChunk(JSON.parse(gunzipSync(
+    readFileSync('public/city/'+version+'/'+tile.id.replaceAll('/','-')+'.gz'))),tile));
+}
+
+test('park residents use actual garden seats and idle without drifting',()=>{
+  const chunks=district([83.9649544,28.2030436]);
+  const scene=population(chunks,[-2050,800],terrain,createSpatialIndex(chunks));
+  const seated=scene.actors.find(a=>a.role==='seated');
+  assert.ok(seated);
+  const x=seated.x;
+  pedestrian(seated,.05,scene,terrain,spatial,null);
+  assert.equal(seated.x,x);
+});
+
+test('a mapped crossing permits a continuous change of verge',()=>{
+  const p={...lanePosition(start,1,1,true,terrain),seed:9,kind:'Walk',road:start,t:1,sign:1,scale:1,phase:0,stride:0,speed:0,wanted:1.4};
+  const scene={actors:[p],stops:[{kind:'crossing',x:0,z:40}],links:new Map()};
+  for(let i=0;i<180;i++){
+    const x=p.x;
+    pedestrian(p,.05,scene,terrain,spatial,null);
+    assert.ok(Math.abs(p.x-x)<.08);
+  }
+  assert.ok(p.x<0 && p.z<40);
+});

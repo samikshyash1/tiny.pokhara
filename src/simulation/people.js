@@ -11,7 +11,8 @@ export function person(draw,seed,phase,stride,role='walker',{run=0,breath=phase,
   const pants=daura?'#e8e0cd':kurta?'#f7ca8c':saree?shirt:outfit==='Shirt & jeans'?'#305180':jeans[(seed>>>6)%4];
   const accent=cloth[(seed+2)%8],gold='#f4bb58';
   const shoes=daura || kurta || saree ? '#704432' : seed%2?'#252633':'#e7ded1';
-  const swing=Math.cos(phase)*stride, lift=Math.sin(phase)**2*(.035+.048*run)*stride+.006*Math.sin(breath)*(1-stride);
+  const seated=role==='seated';
+  const swing=Math.cos(phase)*stride, lift=(seated?-.297:0)+Math.sin(phase)**2*(.035+.048*run)*stride+.006*Math.sin(breath)*(1-stride);
   const box=(shape,x,y,z,w,h,d,color,pitch=0,roll=0)=>draw(shape,x,y+lift,z+Math.max(0,y-.9)*run*.19,w,h,d,color,pitch,roll);
   box('round',0,1.58,.01,.224,.286,.24,tone);
   box('round',0,1.665,-.024,.238,.164,.246,'#281d1c');
@@ -55,10 +56,10 @@ export function person(draw,seed,phase,stride,role='walker',{run=0,breath=phase,
   if(!daura && (role==='tourist'||seed%7===0)) box('round',0,1.71,.045,.32,.076,.375,shirt);
   if(role==='vendor') box('box',0,1.03,.124,.28,.55,.035,'#3c624e');
   for(const side of [-1,1]) {
-    const {z:az,y:ay}=foot(phase,side,stride,run);
+    const {z:az,y:ay}=seated?{z:.49,y:.08}:foot(phase,side,stride,run);
     const hip=.886+lift;
-    const ky=(hip+ay)/2 + az*.12*stride;
-    const kz=az/2+.052+(.12+.12*run)*stride*Math.max(0,(ay-.08)/.35);
+    const ky=seated?.53:(hip+ay)/2 + az*.12*stride;
+    const kz=seated?.41:az/2+.052+(.12+.12*run)*stride*Math.max(0,(ay-.08)/.35);
     const leg=(y,z,endY,endZ,width,depth)=>{
       draw('round',side*.102,(y+endY)/2,(z+endZ)/2,width,
         Math.hypot(endY-y,endZ-z)+.08,depth,pants,Math.atan2(z-endZ,y-endY));
@@ -70,7 +71,8 @@ export function person(draw,seed,phase,stride,role='walker',{run=0,breath=phase,
       draw('round',side*.09,ay+.109,az,.242,.052,.253,gold);
     }
     draw('round',side*.102,ay-.019,az+.047,.145,.121,.26,shoes);
-    const arm=role==='vendor'?-.56+Math.sin(phase)*.13:side*swing*(.46+.34*run);
+    const arm=role==='talking' && side===1?-.56+Math.sin(breath*1.7)*.33:
+      role==='vendor' || seated?-.56+Math.sin(breath)*.13:side*swing*(.46+.34*run);
     const ey=1.343-.29*Math.cos(arm),ez=-.29*Math.sin(arm);
     const fore=arm-.22-stride*.22-run*.69;
     box('round',side*.187,1.328,0,.119,.17,.128,shirt);

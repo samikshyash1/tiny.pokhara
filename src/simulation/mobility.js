@@ -1,18 +1,21 @@
+import { garden } from '../geo/grounds.js';
+import { pedestrian } from './pedestrians.js';
 import { traffic } from './traffic.js';
 import { lanePosition } from './lanes.js';
 export { lanePosition } from './lanes.js';
 import { accessible,direction } from '../geo/roadGraph.js';
 
-export function population(chunks,focus,terrain,spatial) {
+export function population(chunks,focus,terrain,spatial,landmarks=true) {
   const people=[],starts=[],links=new Map(),stops=[],shops=[];
   for (const chunk of chunks) {
     for (const [,kind,x,z] of chunk.fixtures??[]) {
+      if(Math.hypot(x-focus[0],z-focus[1])>190) continue;
       if(kind==='bus_stop'||kind==='crossing'||kind==='traffic_signals') stops.push({x,z,kind});
     }
     for(const b of chunk.buildings) {
-      if(!b.tenants?.length) continue;
+      if(!b.tenants?.length && !b.tags?.shop && !b.tags?.amenity) continue;
       const [x,z]=b.rings[0][0];
-      if(Math.hypot(x-focus[0],z-focus[1])<160) shops.push({x,z,kind:b.tenants[0][1]});
+      if(Math.hypot(x-focus[0],z-focus[1])<160) shops.push({x,z,kind:b.tenants?.[0]?.[1]??b.tags?.amenity??'shop'});
     }
   }
   const nearby=[];
@@ -48,6 +51,22 @@ export function population(chunks,focus,terrain,spatial) {
         speed:0,wanted:1.1+seed%6*.1});
     }
   }
+  if(landmarks && Math.hypot(focus[0]+2020,focus[1]-780)<370){
+    const {benches}=garden(spatial);
+    for(const {x,z,heading} of benches.filter(b=>Math.hypot(b.x-focus[0],b.z-focus[1])<105).slice(0,6)){
+      people.push({x,z,y:terrain.heightAt(x,z),heading,role:'seated',kind:'Walk',
+        seed:Math.abs(Math.round(x*291)),speed:0,phase:0,stride:0,scale:1,outfit:'Jacket'});
+    }
+  }
+  for(const p of people.slice(0,10)){
+    if(p.role!=='walker' || p.seed%4 || p.length<12) continue;
+    const friend=lanePosition(p.road,p.t+1.23/p.length,p.sign,true,terrain);
+    if(spatial.waterAt(friend.x,friend.z) || spatial.blocksBuilding(friend.x,friend.z,.42,2)
+      || people.some(a=>Math.hypot(a.x-friend.x,a.z-friend.z)<1.03)) continue;
+    p.role='talking';
+    p.heading=Math.atan2(friend.x-p.x,friend.z-p.z);
+    people.push({...p,...friend,seed:p.seed+39,heading:p.heading+Math.PI});
+  }
   const cars=Array.from({length:Math.min(12,starts.length)},(_,i)=>({
     kind:'Car',hidden:true,delay:i*(.28+Math.random()*.45),
   }));
@@ -56,39 +75,5 @@ export function population(chunks,focus,terrain,spatial) {
 
 export function stepActor(actor,dt,scene,terrain,spatial,player) {
   if(actor.kind!=='Walk') return traffic(actor,dt,scene,terrain,spatial,player);
-  actor.phase+=dt*(2+actor.speed*4);
-  if(['waiting','vendor'].includes(actor.role)) return;
-  const ahead=p=>{
-    const dx=p.x-actor.x,dz=p.z-actor.z;
-    const f=dx*Math.sin(actor.heading)+dz*Math.cos(actor.heading);
-    return f>0 && f<1 && Math.abs(dx*Math.cos(actor.heading)-dz*Math.sin(actor.heading))<.45;
-  };
-  const blocked=scene.actors.some(p=>!p.hidden && p!==actor && ahead(p)) || (player && ahead(player));
-  const target=actor.wanted;
-  actor.speed+=((blocked?0:target)-actor.speed)*(1-Math.exp(-dt*5));
-  actor.stride=Math.min(1,actor.speed*.7);
-  const next=actor.t+actor.sign*dt*actor.speed/actor.length;
-  if(next<0 || next>1) {
-    const node=actor.sign>0?actor.road.b:actor.road.a;
-    const options=scene.links.get(node)?.filter(r=>{
-      const d=direction(r.tags,actor.kind);
-      return r!==actor.road && accessible(r.tags,actor.kind) && (!d || d===(node===r.a?1:-1));
-    })??[];
-    const road=options[actor.seed%options.length];
-    if(road) {
-      actor.road=road;
-      actor.sign=road.a===node?1:-1;
-      actor.t=actor.sign===1?0:1;
-    } else if(!direction(actor.road.tags,actor.kind)) actor.sign*=-1;
-    else { actor.speed=0; actor.stride=0; }
-    return;
-  }
-  const point=lanePosition(actor.road,next,actor.sign,true,terrain);
-  if((!actor.road.bridge && spatial.waterAt(point.x,point.z)) || spatial.blocksBuilding(point.x,point.z,.28,1.75)){
-    if(!direction(actor.road.tags,actor.kind)) actor.sign*=-1;
-    actor.stride=0;
-    return;
-  }
-  actor.t=next;
-  Object.assign(actor,point);
+  return pedestrian(actor,dt,scene,terrain,spatial,player);
 }

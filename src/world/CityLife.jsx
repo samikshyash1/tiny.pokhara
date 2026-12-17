@@ -2,8 +2,8 @@ import {useMemo,useEffect} from 'react';
 import {population,stepActor} from '../simulation/mobility.js';
 import {Actors} from './Actors.jsx';
 
-export function CityLife({signals,obstacles,chunks,focus,terrain,spatial,player,night,shadows}) {
-  const scene=useMemo(()=>({...population(chunks,focus,terrain,spatial),signals}),[chunks,focus,terrain,spatial,signals]);
+export function CityLife({landmarks,signals,obstacles,chunks,focus,terrain,spatial,player,night,shadows}) {
+  const scene=useMemo(()=>({...population(chunks,focus,terrain,spatial,landmarks),signals}),[chunks,focus,terrain,spatial,signals,landmarks]);
   useEffect(()=>{
     obstacles.current=scene.actors;
     return ()=>{obstacles.current=[];};
