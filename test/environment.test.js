@@ -27,3 +27,18 @@ test('alpine shading exposes steep rock and preserves elevation', () => {
   }
   assert.ok(sample(0) > sample(900));
 });
+
+import { finishes,shadeFacades } from '../src/world/finishes.js';
+import { ShaderLib } from 'three';
+test('paint variation preserves mapped colors and shader anchors',()=>{
+  const b={rings:[[[0,0]]]},style={family:'Residential'};
+  const palette=new Set(Array.from({length:200},(_,i)=>finishes(b,style,i*73451).wall.getHexString()));
+  assert.ok(palette.size>=14);
+  const mapped=finishes({...b,colour:'#faedab',tags:{'roof:colour':'skyblue'}},style,55);
+  assert.equal(mapped.wall.getHexString(),'faedab');
+  assert.equal(mapped.roof.getHexString(),'87ceeb');
+  const shader={...ShaderLib.standard};
+  shadeFacades(shader);
+  assert.match(shader.fragmentShader,/vec2 seam/);
+  assert.match(shader.vertexShader,/surfaceCode=finishCode/);
+});

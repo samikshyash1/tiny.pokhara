@@ -1,3 +1,4 @@
+import { finishes } from './finishes.js';
 import { roofType, styleFor } from './architecture.js';
 import {
   BufferGeometry, Color, Float32BufferAttribute, Path, Shape, ShapeGeometry, ShapeUtils, Vector2,
@@ -27,35 +28,27 @@ function positionsGeometry(positions) {
   return geometry;
 }
 
-const wallColors = ['#d9b68f', '#eee0c4', '#c68f75', '#b0b4a6', '#d8c39b'].map(value => new Color(value));
-const baseColors = wallColors.map(color => color.clone().multiplyScalar(.83));
-const roofColors = ['#746b61', '#a16c55', '#737e7e', '#9d8d73'].map(value => new Color(value));
-
 export function buildingGeometry(buildings, terrain) {
   const positions = [];
   const colors = [];
   const uv = [];
   const featureEnds = [];
 
+  const codes=[];
+  let code=0;
   function vertex([x, z], y, color, u = 0.02, v = 0.02) {
     positions.push(x, y, z);
     colors.push(color.r, color.g, color.b);
+    codes.push(code);
     uv.push(u, v);
   }
 
   for (const building of buildings) {
-    const { rings, height, minHeight, colour, cutEdges = [] } = building;
+    const { rings, height, minHeight, cutEdges = [] } = building;
     const [x, z] = rings[0][0];
     const hash = (Math.imul(Math.round(x), 73856093) ^ Math.imul(Math.round(z), 19349663)) >>> 0;
-    const palette = hash % wallColors.length;
-    const mappedColour = typeof colour === 'string' && (/^#(?:[a-f\d]{3}|[a-f\d]{6})$/i.test(colour)
-      || Object.hasOwn(Color.NAMES, colour.toLowerCase()));
-    const style = styleFor(building);
-    const wall = mappedColour ? new Color(colour) : style.wall ? new Color(style.wall) : wallColors[palette];
-    if(!mappedColour && style.wall) wall.offsetHSL(((hash>>4)%9-4)*.007,0,((hash>>>8)%9-4)*.018);
-    const base = mappedColour || style.wall ? wall.clone().multiplyScalar(.83) : baseColors[palette];
-    const mappedRoof = building.tags?.['roof:colour'];
-    const roof = /^#[a-f0-9]{6}$/i.test(mappedRoof) ? new Color(mappedRoof) : roofColors[hash % roofColors.length];
+    const {wall,base,roof,finish}=finishes(building,styleFor(building),hash);
+    code=0;
     let grade = -Infinity;
     for (const [px, pz] of rings[0]) grade = Math.max(grade, terrain.heightAt(px, pz));
     const bottom = grade + minHeight;
@@ -95,6 +88,7 @@ export function buildingGeometry(buildings, terrain) {
         vertex(points[b], top, roof);
       }
     }
+    code=finish;
     let start = 0;
     for (const contour of contours) {
       for (let i = 0; i < contour.length; i++) {
@@ -136,6 +130,7 @@ export function buildingGeometry(buildings, terrain) {
   if (geometry) {
     geometry.userData.featureEnds = featureEnds;
     geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+    geometry.setAttribute('finishCode',new Float32BufferAttribute(codes,1));
     geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   }
   return geometry;

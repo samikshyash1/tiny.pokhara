@@ -42,7 +42,20 @@ export function Facades({chunks,focus,terrain,spatial,night,shadows}) {
       const hash=(Math.imul(Math.round(px),73856093)^Math.imul(Math.round(pz),19349663))>>>0;
       const retail=style.shop || ['Retail','Lodging','Office','Medical'].includes(style.family);
       const width=Math.min(length-.4,8);
-      const floors=Math.max(1,Math.round(b.height/3.2));
+      const floors=Math.max(1,Number(b.tags?.['building:levels'])||Math.round(b.height/3.2));
+      const close=distance<82 && width>4;
+      const timber=Math.hypot(px+135,pz+2660)<540;
+      if(close){
+        box(-width*.47,b.height*.5,.13,.08,b.height,.09,'#bfbbb0');
+        box(0,2.93,.13,width,.034,.03,'#353338');
+        if(!retail && width>6 && floors>1 && hash%7===0){
+          const clear=[-2,0,2].every(i=>{
+            const [a,,c]=at(i,0,1);
+            return !spatial.nearestRoad(a,c,6,true) && !spatial.blocksBuilding(a,c,.65,2);
+          });
+          if(clear) for(let i=0;i<16;i++) box((i-7.5)*.27,b.height/floors*(i+1)/16,.77,.29,.16,1.1,'#beb9b1');
+        }
+      }
       const step=b.height/floors;
       if (retail) {
         box(0,1.15,.045,width,2.28,.08,'#24434a');
@@ -76,12 +89,33 @@ export function Facades({chunks,focus,terrain,spatial,night,shadows}) {
         const base=step*floor;
         box(0,base,.05,length,.13,.18,style.trim);
         if(distance<110 && length>5){
-          for(const side of [-1,1]) box(side*width*.31,base+step*.53,.08,1.17,1.16,.08,hash%2?'#446373':'#57756e');
+          for(const side of [-1,1]){
+            const u=side*width*(.24+.025*(hash%4)),v=base+step*.53;
+            const w=style.family==='Lodging'?1.79:1+(hash%4)*.14;
+            box(u,v,.08,w,1.25,.09,hash%2?'#416174':'#638899');
+            if(close){
+              box(u,v+.68,.21,w+.24,.09,.49,timber?'#703923':style.trim);
+              if((hash+floor)%2) box(u+w*.33,v,.14,w*.28,1.19,.035,'#f4debc');
+              if(timber || floor===1) for(let j=-2;j<=2;j++) box(u+j*w/5,v,.18,.034,1.27,.06,timber?'#5b3021':'#424b4d');
+              if(side===1 && (style.family==='Lodging'||hash%6===1)){
+                box(u,base+.51,.3,.68,.4,.44,'#ebe8dc');
+                box(u,base+.51,.53,.49,.25,.03,'#848a88');
+              }
+            }
+          }
         }
         if (night && (floor+hash)%3) box(0,base+step*.52,.11,1.25,1.05,.05,'#ffcd79',glass);
         if (['Lodging','Residential','Unclassified'].includes(style.family) && (hash+floor)%3) {
           const span=width*(hash%2?.65:.94);
           box(0,base,.44,span,.17,1,'#e7ddc8');
+          if(close && (floor+hash)%2){
+            box(span*.34,base+.25,.69,.4,.37,.37,'#b15e3e');
+            box(span*.34,base+.58,.69,.49,.39,.42,'#558441');
+            if(!retail && floor===1){
+              box(0,base+1.86,.72,span,.018,.02,'#514c48');
+              ['#f0d59a','#6196bc','#ec8e8b'].forEach((c,i)=>box((i-1)*.54,base+1.53,.72,.46,.66,.035,c));
+            }
+          }
           for(const h of [.48,.96]) box(0,base+h,.91,span,.06,.055,style.trim);
           for(let i=0;i<=6;i++) box(span*(i/6-.5),base+.5,.91,.045,.96,.045,style.trim);
         }
@@ -89,6 +123,17 @@ export function Facades({chunks,focus,terrain,spatial,night,shadows}) {
       if(roofType(b,hash)==='flat' && b.height>4) {
         box(0,b.height+.26,0,length,.52,.15,style.trim);
         const [tx,,tz]=at(0,0,-2);
+        if(close && width>5){
+          const inside=(u,d)=>{const [a,,c]=at(u,0,d);return containsPoint(b.rings,a,c);};
+          if(hash%2 && [1,2.7].every(u=>[-1,-2.6].every(d=>inside(u,d)))){
+            boxes.push([...at(1.85,b.height+.52,-1.8),1.64,.1,1.46,angle,'#254568',-.31]);
+            for(const u of [1.1,2.6]) box(u,b.height+.25,-1.9,.08,.5,.08,'#545c63');
+          }
+          if(hash%5===2 && inside(-1.6,-1.4)){
+            box(-1.6,b.height+.49,-1.4,.06,.99,.06,'#65696d');
+            tanks.push([...at(-1.6,b.height+.95,-1.4),.83,.12,.83,angle,'#f4f0e6',.94]);
+          }
+        }
         if(hash%3 && [-.7,.7].every(u=>[-.7,.7].every(v=>containsPoint(b.rings,tx+u,tz+v)))) {
           tanks.push([tx,y+b.height+.72,tz,1.2,1.44,1.2,0,'#25343e']);
           tanks.push([tx,y+b.height+1.47,tz,.78,.09,.78,0,'#172231']);

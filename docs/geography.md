@@ -27,3 +27,5 @@ For the original snapshot use the timestamp and hash in public/city/manifest.jso
 The additional site boundaries in src/geo/sites.json are derived from the same OSM extract (ODbL, © OpenStreetMap contributors). Keys are way IDs. Rings use local projected metres. Gate designs on mapped access roads, garden furniture, planting and facade details are illustrative.
 
 Signal heads and stop lines are simulated on qualifying multi-arm mapped junctions. Their locations and timing are illustrative. They are not surveyed signal installations.
+
+For the architectural palette, the [Pokhara Valley picture guide](https://www.tushitanepal.com/files4download/Pokhara%20Valley%20Book%20Final.pdf#page=9) documents exposed brick, dark wood and projecting balconies near the Old Bazaar and colorful signs and umbrellas in Lakeside. These are visual references. The neighborhood blend around Bindhyabasini, paint age and small details are estimates, with mapped colors taking priority.

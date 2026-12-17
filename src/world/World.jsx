@@ -1,3 +1,4 @@
+import { shadeFacades } from './finishes.js';
 import { intersections } from '../simulation/signals.js';
 import { Grounds } from './Grounds.jsx';
 import { lighting } from './lighting.js';
@@ -339,7 +340,7 @@ export function World({ outfit, listener, running, hour,route,obstacles, reportF
   const signals=useMemo(()=>intersections(chunks,detailFocus),[chunks,detailFocus]);
   const updateFocus = useCallback(point => { setDetailFocus(point); reportFocus(point); }, [reportFocus]);
   const materials = useMemo(() => ({
-    detail: new MeshStandardMaterial({ map: createFacadeTexture(), vertexColors: true, roughness: .88 }),
+    detail: new MeshStandardMaterial({ map: createFacadeTexture(), onBeforeCompile:shadeFacades, vertexColors: true, roughness: .88 }),
     simple: new MeshStandardMaterial({ vertexColors: true, roughness: .88 }),
   }), []);
   const waterMaterial = useMemo(createWaterMaterial, []);
