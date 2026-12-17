@@ -39,21 +39,22 @@ export function usePassenger({mode,route,terrain,spatial,signals,obstacles,repor
     }
     const pose=advanceShuttle(bus,dt,terrain,spatial,others,signals);
     if(signs.current){
-      signs.current.position.set(bus.x,bus.y,bus.z);
-      signs.current.rotation.y=bus.heading;
+      signs.current.position.set(bus.x,bus.y+(bus.bob??0),bus.z);
+      signs.current.rotation.set(bus.pitch??0,bus.heading,0,'YXZ');
     }
     const outside=['waiting','arrived'].includes(bus.state);
     const p=relative(bus,state);
     const near=Math.hypot(p.x-1,p.z-.63)<8.5;
     const ready=(bus.state==='waiting' && near)||bus.state==='stopped';
     const clear=ready && landing(bus,terrain,spatial,others);
-    const action=ready?(clear?(outside?'Board microbus':'Exit microbus'):'Waiting for clear space'):
+    const resume=bus.state==='stopped' && !clear && bus.distance<bus.route.length-.1;
+    const action=resume?'Exit blocked · Continue ride':ready?(clear?(outside?'Board microbus':'Exit microbus'):'Waiting for clear space'):
       bus.state==='riding'?(bus.request?'Stopping…':'Request stop'):outside?'':'Please wait…';
     const inside=['closing','riding','stopped'].includes(bus.state);
     const key=bus.state+action;
     if(last.current!==key){
       last.current=key;
-      reportRide(action?{action,inside,locked:!outside,enabled:Boolean(clear)||(bus.state==='riding'&&!bus.request)}:null);
+      reportRide(action?{action,inside,locked:!outside,enabled:resume||Boolean(clear)||(bus.state==='riding'&&!bus.request)}:null);
     }
     const nearPlane=outside?.65:.045;
     if(camera.near!==nearPlane){

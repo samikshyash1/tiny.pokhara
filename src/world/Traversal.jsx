@@ -1,3 +1,4 @@
+import { chassis } from '../simulation/chassis.js';
 import { usePassenger } from './usePassenger.js';
 import { Sign } from './Facades.jsx';
 import { gait } from '../simulation/gait.js';
@@ -153,19 +154,19 @@ export function Traversal({ route,signals,reportRide,profile, outfit, running, o
     const avatar=actors[0];
     const travel=Math.hypot(state.x-oldX,state.z-oldZ);
     if(mode==='Walk') gait(avatar,travel,dt);
-    else avatar.phase+=travel/.32;
+
     const facing=mode==='Walk' && travel>.0001 ? Math.atan2(state.x-oldX,state.z-oldZ) : state.heading;
     const turn=facing-avatar.heading;
     avatar.heading=mode==='Walk' ? avatar.heading+Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-18*dt)) : state.heading;
-    avatar.roll=mode==='Drive' && ['Motorcycle','Scooter'].includes(vehicle)?Math.min(1,Math.abs(state.speed)/5)*state.steering*.19:0;
     Object.assign(avatar,{detailed:true,steering:state.steering,profile,outfit,hidden:firstPerson,role:'player',kind:mode==='Drive'?vehicle:'Walk',x:state.x,y,z:state.z});
     player.current={x:state.x,z:state.z,heading:state.heading,speed:mode==='Walk'?travel/Math.max(.001,dt):state.speed,kind:mode==='Walk'?avatar.kind:mode==='Drive'?vehicle:mode,shuttle:passenger.bus};
     if(mode==='Drive'){
-      const wheelbase=vehicle==='Microbus'?3.44:vehicle==='Car'?2.58:1.35;
+      avatar.speed=state.speed;
       const rise=offset=>movementHeight(mode,{
         x:state.x+Math.sin(state.heading)*offset,z:state.z+Math.cos(state.heading)*offset,
       },terrain,spatial);
-      avatar.pitch=-Math.atan2(rise(wheelbase/2)-rise(-wheelbase/2),wheelbase);
+      chassis(avatar,travel*Math.sign(state.speed),state.steering,rise);
+      model.current.position.y=avatar.y+avatar.bob;
     }
     if(mode==='Drive') model.current.rotation.set(avatar.pitch,state.heading,0,'YXZ');
     if(beams.current){

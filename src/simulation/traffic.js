@@ -1,3 +1,4 @@
+import { chassis } from './chassis.js';
 import { accessible,direction } from '../geo/roadGraph.js';
 import { roadWidth } from '../geo/features.js';
 import { approachSpeed } from './signals.js';
@@ -45,7 +46,7 @@ function spawn(actor,scene,terrain,spatial,player){
       spatial.blocksBuilding(point.x,point.z,1.2,3) || (!road.bridge && spatial.waterAt(point.x,point.z))) continue;
     const path=trip(road,sign,kind,scene.links);
     if(!path.length) continue;
-    Object.assign(actor,point,{road,kind,sign,t,path,hidden:false,seed:Math.floor(Math.random()*100000),
+    Object.assign(actor,point,{road,kind,sign,t,path,hidden:false,roll:0,pitch:0,bob:0,steering:0,seed:Math.floor(Math.random()*100000),
       speed:0,phase:0,waiting:0,wanted:Math.min(kind==='Bus'?7:11,3+roadWidth(road)*.42+Math.random()*3)});
     return;
   }
@@ -94,6 +95,9 @@ export function traffic(actor,dt,scene,terrain,spatial,player){
   if((!actor.road.bridge && spatial.waterAt(x,z)) || spatial.blocksBuilding(x,z,half(actor.kind)<2?.42:1,2.6)) return retire(actor);
   const angle=p.heading-actor.heading;
   actor.heading+=Math.atan2(Math.sin(angle),Math.cos(angle))*(1-Math.exp(-7*dt));
-  actor.phase+=travel/.33;
+
   Object.assign(actor,{x,z,y:p.y,t});
+  const lift=p.y-terrain.heightAt(x,z);
+  chassis(actor,travel,-Math.sin(angle)*1.55,offset=>actor.road.bridge?p.y:
+    terrain.heightAt(x+Math.sin(actor.heading)*offset,z+Math.cos(actor.heading)*offset)+lift);
 }

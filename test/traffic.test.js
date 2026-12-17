@@ -123,3 +123,18 @@ test('junction timing stops an approaching vehicle and releases it on green',()=
     assert.ok(p.speed>0);
   }finally{Date.now=original;}
 });
+
+import { wheels,chassis } from '../src/simulation/chassis.js';
+test('wheel travel, front steering and axle height follow each vehicle',()=>{
+  for(const kind of fleet){
+    const actor={kind,seed:9,phase:0,speed:4};
+    const [radius]=wheels[kind];
+    chassis(actor,2*Math.PI*radius,.5,x=>2+x*.13);
+    assert.ok(Math.abs(actor.phase-2*Math.PI)<1e-6);
+    assert.equal(actor.y,2);
+    assert.ok(Math.abs(Math.tan(-actor.pitch)-.13)<1e-6);
+    const rims=[];
+    vehicle((shape,...parts)=>{if(shape==='wheel')rims.push(parts);},actor,false);
+    for(const rim of rims) assert.equal(rim.at(-1),rim[2]>0?-.22:0);
+  }
+});

@@ -1,3 +1,4 @@
+import { chassis } from './chassis.js';
 import { movementHeight } from '../geo/movement.js';
 import { cabin } from './microbus.js';
 import { phase } from './signals.js';
@@ -68,7 +69,13 @@ export function interact(bus,walker,terrain,spatial,others){
   if(bus.state==='riding'){bus.request=true;return;}
   if(!['waiting','stopped'].includes(bus.state)) return;
   const exit=landing(bus,terrain,spatial,others);
-  if(!exit) return;
+  if(!exit){
+    if(bus.state==='stopped' && bus.distance<bus.route.length-.1){
+      bus.request=false;
+      bus.state='riding';
+    }
+    return;
+  }
   const exiting=bus.state==='stopped';
   const p=relative(bus,walker);
   if(!exiting && Math.hypot(p.x-1,p.z-cabin.doorZ)>8.5) return;
@@ -122,9 +129,13 @@ export function advanceShuttle(bus,dt,terrain,spatial,others,signals){
   }
   if(bus.state!=='riding') return;
   let room=bus.route.length-bus.distance;
+  const ahead=busPoint(bus.route,Math.min(bus.route.length,bus.distance+8));
   for(const p of others){
     if(p.hidden || p===bus) continue;
     const {x,z}=relative(bus,p);
+    if(p.kind!=='Walk' && z>0 && z<16 && Math.abs(relative(ahead,p).x)<2.15){
+      room=Math.min(room,z-(p.kind==='Bus'?7.7:6.1));
+    }
     if(z>0 && Math.abs(x)<(p.kind==='Walk'?1.48:2.08)){
       room=Math.min(room,z-(p.kind==='Walk'?3.7:p.kind==='Bus'?7.7:6.1));
     }
@@ -139,10 +150,10 @@ export function advanceShuttle(bus,dt,terrain,spatial,others,signals){
   const travel=Math.max(0,Math.min(room,bus.speed*dt));
   if(!travel) bus.speed=0;
   bus.distance+=travel;
-  bus.phase+=travel/.364;
+  const previous=bus.heading;
   Object.assign(bus,busPoint(bus.route,bus.distance));
-  bus.y=movementHeight('Drive',bus,terrain,spatial);
-  bus.bob=.016*Math.sin(bus.phase*.51)*bus.speed/8;
+  chassis(bus,travel,-Math.sin(bus.heading-previous)*3.44/Math.max(.01,travel),
+    offset=>movementHeight('Drive',local(bus,0,offset),terrain,spatial));
   if(!bus.speed && (bus.request || bus.distance>=bus.route.length-.01)){
     bus.state='stopped';
     bus.time=0;

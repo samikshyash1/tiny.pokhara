@@ -1,25 +1,43 @@
 import { microbus } from './microbus.js';
 const paints=['#d3d7d5','#346183','#bd4438','#34413d','#e3b746','#376967'];
 
-export function vehicle(draw,actor,night) {
+export function vehicle(emit,actor,night) {
+  // Bounce the sprung body only. Keep the tyres in contact with the road.
+  const draw=(shape,x,y,...args)=>emit(shape,x,y+(actor.bob??0),...args);
   const {kind,seed,phase}=actor;
   const paint=paints[seed%paints.length],steel='#889191',rubber='#242726',glass='#324d5b';
   const box=(...args)=>draw('box',...args);
   const tyre=(x,z,r,w)=>{
-    draw('wheel',x,r,z,2*r,w,2*r,rubber,0,Math.PI/2);
-    draw('wheel',x,r,z,1.25*r,w+.012,1.25*r,steel,0,Math.PI/2);
-    box(x,r,z,w+.022,.055,r*1.21,'#374246',phase);
+    const yaw=z>0?-(actor.steering??0)*.44:0;
+    emit('wheel',x,r,z,2*r,w,2*r,rubber,phase,Math.PI/2,yaw);
+    emit('wheel',x,r,z,1.25*r,w+.012,1.25*r,steel,phase,Math.PI/2,yaw);
+    for(let i=0;i<3;i++) emit('box',x,r,z,w+.022,.039,r*1.11,'#374246',phase+i*Math.PI/3,0,yaw);
   };
   const lamp=(x,y,z,w,color)=>draw(night?'lit':'box',x,y,z,w,.14,.075,color);
   if(kind==='Bus' || kind==='Delivery'){
     const bus=kind==='Bus',length=bus?8:4.9,end=length/2;
-    box(0,1.43,0,2.21,2.24,length,paint);
+    box(0,.845,0,2.21,1.07,length,paint);
+    if(!bus) box(0,1.896,-.75,2.19,1.26,length-1.5,'#d8dad3');
+    else {
+      draw('glass',0,1.935,-end,2.05,1.11,.035,'#adc4c6');
+      for(const side of [-1,1]) for(let i=0;i<6;i++){
+        box(side*.68,1.415,end-.86-i*1.25,.52,.76,.21,'#345568');
+      }
+    }
     box(0,2.61,0,2.24,.16,length,'#e4e4d8');
-    box(0,1.87,end,2.06,1.19,.07,glass);
+    draw('glass',0,1.934,end,2.09,1.15,.04,'#a0c6df');
+    box(0,.91,end+.05,1.32,.34,.06,rubber);
+    box(0,1.92,end,.072,1.2,.072,paint);
     box(0,.54,end,2.22,.22,.09,steel);
     for(const side of [-1,1]){
       for(const z of [-end*.64,end*.64]) tyre(side*1.01,z,.42,.26);
-      for(let i=0;i<(bus?6:1);i++) box(side*1.11,1.88,end-.73-i*1.29,.05,1.01,1.14,glass);
+      for(let i=0;i<(bus?6:1);i++){
+        draw('glass',side*1.08,1.927,end-.7-i*1.32,.05,1.16,1.255,'#adc4c6');
+        box(side*1.08,1.93,end-.065-i*1.32,.075,1.21,.113,paint);
+      }
+      box(side*1.08,1.93,-end+.06,.075,1.21,.113,paint);
+      box(side*1.19,2.08,end-.29,.23,.38,.17,rubber);
+      box(side*1.114,1.048,end-1.56,.035,1.76,.065,steel);
       box(side*1.11,1.17,0,.06,.18,length,'#f8cb4f');
       lamp(side*.84,.8,end,.37,'#ffeeac');
       lamp(side*.84,.8,-end,.37,'#ff4131');
@@ -31,7 +49,17 @@ export function vehicle(draw,actor,night) {
   if(kind==='Car' || kind==='Taxi'){
     if(kind==='Taxi') box(0,1.59,0,.57,.22,.29,'#ffd037');
     box(0,.61,0,1.77,.62,4.1,paint);
-    box(0,1.133,-.24,1.56,.54,2.38,glass);
+    for(const s of [-1,1]){
+      draw('glass',s*.779,1.15,-.24,.026,.51,2.18,'#a7c6d4');
+      draw('glass',0,1.15,-.24+s*1.12,1.56,.57,.026,'#afcddd',-s*.35);
+      for(const z of [.37,-.74]){
+        box(s*.412,1.064,z,.56,.485,.162,'#363b40',-.11);
+        box(s*.893,.81,z,.196,.043,.028,steel);
+      }
+      box(s*.891,.62,-.27,.021,.49,.023,rubber);
+    }
+    box(0,1.008,.72,1.38,.171,.263,rubber);
+    if(kind==='Taxi') for(let i=-3;i<=3;i++) for(const s of [-1,1]) box(.896*s,.64,i*.329,.02,.13,.167,'#ffcf48');
     box(0,1.431,-.24,1.65,.11,2.45,paint);
     box(0,.52,2.05,1.15,.22,.05,rubber);
     box(0,.35,-2.05,1.78,.14,.09,rubber);
@@ -49,6 +77,8 @@ export function vehicle(draw,actor,night) {
     }
     return;
   }
+  const lean=Math.min(.14,Math.abs(actor.speed??0)*.008);
+  const jacket=actor.profile?.fabric??paints[(seed+2)%6];
   const scooter=kind==='Scooter',r=scooter?.237:.305;
   for(const s of [-1,1]) tyre(0,s*.674,r,.145);
   box(0,.34,-.03,.37,.132,1.41,rubber);
@@ -60,13 +90,18 @@ export function vehicle(draw,actor,night) {
   box(0,1.126,.467,.794,.074,.08,steel);
   lamp(0,1.028,.631,.247,'#fff5bf');
   lamp(0,.668,-.81,.231,'#ff3016');
-  draw('round',0,1.145,-.117,.466,.707,.344,paints[(seed+2)%6],scooter?.06:.28);
-  draw('round',0,1.627,.023,.335,.382,.358,rubber);
-  draw('round',0,1.643,.148,.306,.173,.175,steel);
+  draw('round',0,1.145,-.117+lean*.4,.466,.707,.344,jacket,(scooter?.06:.19)+lean);
+  box(.191,.53,-.39,.115,.125,.715,steel);
+  box(0,.661,-.791,.231,.145,.031,'#a2302a');
+  draw('round',0,1.627,.023+lean,.335,.382,.358,rubber);
+  draw('round',0,1.643,.148+lean,.306,.173,.175,steel);
   for(const side of [-1,1]) {
     box(.228*side,.762,.078,.163,.154,.53,glass,.364);
     box(.228*side,.531,.22,.145,.434,.133,glass,-.22);
     box(.238*side,.342,.245,.166,.105,.25,rubber);
-    box(.238*side,1.241,.212,.126,.134,.588,paints[(seed+2)%6],.435);
+    box(.238*side,1.241,.212+lean*.25,.126,.134,.588-lean*.42,jacket,.435);
+    box(.368*side,1.214,.527,.021,.216,.032,rubber,0,-side*.43);
+    draw('round',.415*side,1.329,.527,.149,.105,.056,steel);
+    draw('round',.257*side,1.126,.459,.099,.109,.135,rubber);
   }
 }

@@ -19,11 +19,11 @@ export function Actors({actors,update,night,shadows=false}) {
     boxes.current.userData.drawn=true;
     const meshes={glass:glass.current,ring:ring.current,box:boxes.current,round:round.current,wheel:wheel.current,lit:lit.current};
     for(const mesh of Object.values(meshes)) mesh.count=0;
-    function draw(shape,x,y,z,w,h,d,tint,pitch=0,roll=0) {
+    function draw(shape,x,y,z,w,h,d,tint,pitch=0,roll=0,yaw=0) {
       const mesh=meshes[shape];
       if(mesh.count>=mesh.instanceMatrix.count) return;
       part.position.set(x,y,z);
-      part.rotation.set(pitch,0,roll);
+      part.rotation.set(pitch,yaw,roll,'YXZ');
       part.scale.set(w,h,d);
       part.updateMatrix();
       part.matrix.premultiply(base.matrix);
@@ -57,7 +57,7 @@ export function Actors({actors,update,night,shadows=false}) {
     }
   });
   return [boxes,round,wheel,lit,glass,ring].map((ref,i)=>
-    <instancedMesh key={i} ref={ref} args={[undefined,undefined,Math.max(1,actors.length)*[actors.length===1?188:114,actors.length===1?72:36,8,8,12,1][i]]} castShadow={shadows && i<3} frustumCulled={false}>
+    <instancedMesh key={i} ref={ref} args={[undefined,undefined,Math.max(1,actors.length)*[actors.length===1?188:114,actors.length===1?72:36,8,8,16,1][i]]} castShadow={shadows && i<3} frustumCulled={false}>
       {i===5?<torusGeometry args={[.45,.052,8,24]}/>:i===1?<sphereGeometry args={actors.length===1?[.5,26,18]:[.5,10,7]}/>:i===2?<cylinderGeometry args={[.5,.5,1,16]}/>:<boxGeometry/>}
       {i===4?<meshStandardMaterial transparent opacity={.22} depthWrite={false} roughness={.14}/>:i===3?<meshBasicMaterial/>:<meshStandardMaterial roughness={.73}/>}
     </instancedMesh>);
