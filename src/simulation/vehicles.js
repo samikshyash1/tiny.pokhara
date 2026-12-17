@@ -1,3 +1,4 @@
+import { segment } from './people.js';
 import { microbus } from './microbus.js';
 const paints=['#d3d7d5','#346183','#bd4438','#34413d','#e3b746','#376967'];
 
@@ -90,16 +91,24 @@ export function vehicle(emit,actor,night) {
   box(0,1.126,.467,.794,.074,.08,steel);
   lamp(0,1.028,.631,.247,'#fff5bf');
   lamp(0,.668,-.81,.231,'#ff3016');
-  draw('round',0,1.145,-.117+lean*.4,.466,.707,.344,jacket,(scooter?.06:.19)+lean);
+  const pitch=(scooter?.085:.239)+lean;
+  const shoulder=-.163+.48*Math.sin(pitch);
+  draw('torso',0,1.157,-.163+.251*Math.sin(pitch),.436,.585,.287,jacket,pitch);
+  draw('round',0,.889,-.166,.389,.248,.278,glass);
+  draw('round',0,1.455,shoulder,.124,.178,.14,actor.profile?.skin??'#ad7450');
   box(.191,.53,-.39,.115,.125,.715,steel);
   box(0,.661,-.791,.231,.145,.031,'#a2302a');
-  draw('round',0,1.627,.023+lean,.335,.382,.358,rubber);
-  draw('round',0,1.643,.148+lean,.306,.173,.175,steel);
+  draw('round',0,1.59,shoulder+.047,.278,.306,.31,rubber);
+  draw('round',0,1.609,shoulder+.158,.265,.137,.15,steel);
   for(const side of [-1,1]) {
-    box(.228*side,.762,.078,.163,.154,.53,glass,.364);
-    box(.228*side,.531,.22,.145,.434,.133,glass,-.22);
-    box(.238*side,.342,.245,.166,.105,.25,rubber);
-    box(.238*side,1.241,.212+lean*.25,.126,.134,.588-lean*.42,jacket,.435);
+    const kneeZ=scooter?.267:.248;
+    const ankleZ=scooter?.246:.051;
+    segment(draw,'thigh',.159*side,.89,-.165,.25*side,.712,kneeZ,.178,.19,glass,.097);
+    segment(draw,'calf',.25*side,.712,kneeZ,.226*side,.374,ankleZ,.143,.153,glass,.09);
+    draw('shoe',.226*side,.345,ankleZ+.05,.136,.131,.262,rubber);
+    const elbowZ=shoulder+.226;
+    segment(draw,'arm',.193*side,1.363,shoulder,.267*side,1.169,elbowZ,.133,.142,jacket,.114);
+    segment(draw,'arm',.267*side,1.169,elbowZ,.257*side,1.126,.459,.109,.111,jacket,.082);
     box(.368*side,1.214,.527,.021,.216,.032,rubber,0,-side*.43);
     draw('round',.415*side,1.329,.527,.149,.105,.056,steel);
     draw('round',.257*side,1.126,.459,.099,.109,.135,rubber);

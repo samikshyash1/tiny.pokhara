@@ -19,3 +19,12 @@ export function foot(phase, side, stride, run) {
     y: .08 + (.13 + .22 * run) * Math.sin(Math.PI * swing) * stride,
   };
 }
+
+// Bend toward the toes, with a soft limit near full extension. The ankle
+// remains fixed to its contact trajectory as weight shifts over that leg.
+export function knee(hip,hz,ankle,az){
+  const dy=hip-ankle,dz=az-hz;
+  const length=Math.hypot(dy,dz);
+  const bend=Math.sqrt(Math.max(.0013,.414**2-length**2/4));
+  return {ky:(hip+ankle)/2+bend*dz/length,kz:(hz+az)/2+bend*dy/length};
+}
