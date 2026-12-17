@@ -25,3 +25,5 @@ For the original snapshot use the timestamp and hash in public/city/manifest.jso
 - Remaining work includes surveyed facades, purpose-built rigged assets, more realistic intersections and lane changes, entrance-based routing, signal validation, independent field checks, cross-device profiling and long-session performance measurements. The browser smoke test verifies interaction, not real-time hardware performance.
 
 The additional site boundaries in src/geo/sites.json are derived from the same OSM extract (ODbL, © OpenStreetMap contributors). Keys are way IDs. Rings use local projected metres. Gate designs on mapped access roads, garden furniture, planting and facade details are illustrative.
+
+Signal heads and stop lines are simulated on qualifying multi-arm mapped junctions. Their locations and timing are illustrative. They are not surveyed signal installations.

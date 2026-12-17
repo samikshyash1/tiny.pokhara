@@ -114,3 +114,15 @@ test('each outfit has distinct geometry within the actor batch budget',()=>{
   }
   assert.equal(signatures.size,outfits.length);
 });
+
+import { intersections,phase,approachSpeed } from '../src/simulation/signals.js';
+test('major shared nodes have exclusive green phases and a stop line',()=>{
+  const roads=[[0,25],[0,-25],[25,0]].map((end,i)=>({...road,tags:{highway:'primary'},points:[end,[0,0]],a:i+1,b:30}));
+  const signals=intersections([{roads}],[0,0]);
+  assert.equal(signals.get(30).length,3);
+  for(let t=0;t<30;t++) assert.ok(phase(30,0,t)!=='green'||phase(30,1,t)!=='green');
+  assert.equal(phase(30,0,12),'yellow');
+  const actor={road:roads[0],length:25,sign:1,t:.74,wanted:7};
+  assert.equal(approachSpeed(actor,signals,17),0);
+  assert.equal(approachSpeed(actor,signals,4),7);
+});

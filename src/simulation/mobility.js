@@ -1,3 +1,4 @@
+import { approachSpeed } from './signals.js';
 import { accessible,direction } from '../geo/roadGraph.js';
 import { roadWidth,roadSurface } from '../geo/features.js';
 
@@ -77,7 +78,8 @@ export function stepActor(actor,dt,scene,terrain,spatial,player) {
     return f>0 && f<(walk?1:7) && Math.abs(dx*Math.cos(actor.heading)-dz*Math.sin(actor.heading))<(walk?.45:1.55);
   };
   const blocked=scene.actors.some(p=>p!==actor && ahead(p)) || (player && ahead(player));
-  actor.speed+=((blocked?0:actor.wanted)-actor.speed)*(1-Math.exp(-dt*5));
+  const target=walk?actor.wanted:approachSpeed(actor,scene.signals);
+  actor.speed+=((blocked?0:target)-actor.speed)*(1-Math.exp(-dt*5));
   actor.stride=Math.min(1,actor.speed*.7);
   const next=actor.t+actor.sign*dt*actor.speed/actor.length;
   if(next<0 || next>1) {

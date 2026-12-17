@@ -4,7 +4,7 @@ import { BufferAttribute, BufferGeometry, Color, MathUtils, ShaderChunk } from '
 export function terrainHaze(shader) {
   shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>',
     ShaderChunk.fog_fragment.replace('gl_FragColor.rgb = mix', `
-      fogFactor = max(fogFactor, .29 * smoothstep(250., 7500., vFogDepth));
+      fogFactor = max(fogFactor, .16 * smoothstep(250., 3500., vFogDepth) + .19 * smoothstep(3100., 12500., vFogDepth));
       gl_FragColor.rgb = mix`));
 }
 

@@ -1,3 +1,4 @@
+import { intersections } from '../simulation/signals.js';
 import { Grounds } from './Grounds.jsx';
 import { lighting } from './lighting.js';
 import { containsPoint } from '../geo/spatial.js';
@@ -335,6 +336,7 @@ export function World({ outfit, listener, running, hour,route,obstacles, reportF
     const view = parseView(window.location.hash);
     return view ? project(view.coordinates) : focus;
   });
+  const signals=useMemo(()=>intersections(chunks,detailFocus),[chunks,detailFocus]);
   const updateFocus = useCallback(point => { setDetailFocus(point); reportFocus(point); }, [reportFocus]);
   const materials = useMemo(() => ({
     detail: new MeshStandardMaterial({ map: createFacadeTexture(), vertexColors: true, roughness: .88 }),
@@ -453,8 +455,8 @@ export function World({ outfit, listener, running, hour,route,obstacles, reportF
             materials={materials} showLandmarks={layers.landmarks} detailed={distance < 850} shadows={shadows} pick={pick}  />;
         })}
       </group>}
-      {layers.roads && <Street wet={wet} chunks={chunks} focus={detailFocus} night={night} terrain={terrain}/>}
-      {layers.life && <CityLife obstacles={obstacles} chunks={chunks} focus={detailFocus} terrain={terrain} spatial={spatial} night={night} shadows={shadows} player={player}/>}
+      {layers.roads && <Street signals={signals} spatial={spatial} wet={wet} chunks={chunks} focus={detailFocus} night={night} terrain={terrain}/>}
+      {layers.life && <CityLife signals={signals} obstacles={obstacles} chunks={chunks} focus={detailFocus} terrain={terrain} spatial={spatial} night={night} shadows={shadows} player={player}/>}
       {layers.buildings && <Facades terrain={terrain} chunks={chunks} focus={detailFocus} spatial={spatial} night={night} shadows={shadows}/>}
       {layers.landmarks && <Grounds terrain={terrain} spatial={spatial} chunks={chunks} focus={detailFocus}/>}
       {layers.landmarks && <Landmarks terrain={terrain} select={mode === 'Explore' ? onSelect : undefined} focus={detailFocus} shadows={shadows} showPins={mode === 'Explore'} />}

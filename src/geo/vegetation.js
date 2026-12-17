@@ -1,7 +1,7 @@
 import { unproject } from './projection.js';
 import { containsPoint } from './spatial.js';
 
-const spacing = 54;
+const spacing = 43;
 const margin = 0.00017;
 
 export function treePositions(woods, spatial, [west, south, east, north], airfield = [], airfieldLines = []) {
