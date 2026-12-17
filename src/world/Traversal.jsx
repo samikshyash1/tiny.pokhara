@@ -1,3 +1,4 @@
+import { usePassenger } from './usePassenger.js';
 import { Sign } from './Facades.jsx';
 import { gait } from '../simulation/gait.js';
 import { Actors } from './Actors.jsx';
@@ -35,7 +36,7 @@ function Transport({ mode }) {
   );
 }
 
-export function Traversal({ profile, outfit, running, obstacles,player,vehicle,night,mode, terrain, spatial, onFocus, input }) {
+export function Traversal({ route,signals,reportRide,profile, outfit, running, obstacles,player,vehicle,night,mode, terrain, spatial, onFocus, input }) {
   const [firstPerson,setFirstPerson]=useState(false);
   const [actors]=useState(()=>[{seed:87291,x:0,y:0,z:0,heading:0,phase:0,stride:0,hidden:true}]);
   const model = useRef(null);
@@ -49,6 +50,7 @@ export function Traversal({ profile, outfit, running, obstacles,player,vehicle,n
   const lastFocus = useRef(null);
   const look = useRef({ yaw: 0, pitch: 0, pointer: null });
   const time = useRef(0);
+  const passenger=usePassenger({mode,route,terrain,spatial,signals,obstacles,reportRide,camera,look,player,onFocus,profile});
 
   useEffect(() => {
     function keydown(event) {
@@ -122,6 +124,7 @@ export function Traversal({ profile, outfit, running, obstacles,player,vehicle,n
       target.current.copy(camera.getWorldDirection(chase.current).multiplyScalar(20).add(camera.position));
     }
     const state = location.current;
+    if(passenger.tick(dt,state,actors[0],target.current)) return;
     if (mode==='Drive' && state.vehicle!==vehicle) {
       Object.assign(state,{vehicle,speed:0,steering:0});
     }
@@ -137,7 +140,7 @@ export function Traversal({ profile, outfit, running, obstacles,player,vehicle,n
       steer: mode === 'Walk' ? 0 : arrows + (mode === 'Fly' ? 0 : lateral),
       vertical: Number(down('KeyE')) - Number(down('KeyQ')),
       brake: down('Space'),
-      vehicle, obstacles:obstacles.current,
+      vehicle, obstacles:obstacles.current,shuttle:passenger.bus,
       boost: (mode==='Walk' && running) || down('ShiftLeft', 'ShiftRight'),
     }, dt, terrain, spatial, spatial.covered);
     if (mode === 'Walk') state.heading -= arrows * dt * 1.6;
@@ -156,7 +159,7 @@ export function Traversal({ profile, outfit, running, obstacles,player,vehicle,n
     avatar.heading=mode==='Walk' ? avatar.heading+Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-18*dt)) : state.heading;
     avatar.roll=mode==='Drive' && ['Motorcycle','Scooter'].includes(vehicle)?Math.min(1,Math.abs(state.speed)/5)*state.steering*.19:0;
     Object.assign(avatar,{detailed:true,steering:state.steering,profile,outfit,hidden:firstPerson,role:'player',kind:mode==='Drive'?vehicle:'Walk',x:state.x,y,z:state.z});
-    player.current={x:state.x,z:state.z,heading:state.heading,speed:state.speed,kind:avatar.kind};
+    player.current={x:state.x,z:state.z,heading:state.heading,speed:state.speed,kind:avatar.kind,shuttle:passenger.bus};
     if(mode==='Drive'){
       const wheelbase=vehicle==='Microbus'?3.44:vehicle==='Car'?2.58:1.35;
       const rise=offset=>movementHeight(mode,{
@@ -197,6 +200,10 @@ export function Traversal({ profile, outfit, running, obstacles,player,vehicle,n
   });
 
   return <>
+    {passenger.bus && <>
+      <Actors actors={[passenger.bus]} night={night} shadows/>
+      <group ref={passenger.signs}><BusSigns/>{night && <pointLight position={[0,2.1,0]} intensity={1.8} distance={3}/>}</group>
+    </>}
     {night && mode==='Drive' && <spotLight ref={beams} color="#fff3d7" distance={33} intensity={165} angle={.55} penumbra={.47}/>}
     <group ref={model}><Transport mode={mode} />
       {mode==='Drive' && vehicle==='Microbus' && <>

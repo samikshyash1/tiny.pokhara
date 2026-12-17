@@ -41,7 +41,7 @@ function spawn(actor,scene,terrain,spatial,player){
     const point=lanePosition(road,t,sign,false,terrain);
     if(point.length*Math.min(t,1-t)<half(kind)+3) continue;
     const near=a=>Math.hypot(point.x-a.x,point.z-a.z)<(a.kind==='Walk'?half(kind)+1:15);
-    if((player && near(player)) || scene.actors.some(a=>!a.hidden && near(a)) ||
+    if((player?.shuttle && near(player.shuttle)) || (player && near(player)) || scene.actors.some(a=>!a.hidden && near(a)) ||
       spatial.blocksBuilding(point.x,point.z,1.2,3) || (!road.bridge && spatial.waterAt(point.x,point.z))) continue;
     const path=trip(road,sign,kind,scene.links);
     if(!path.length) continue;
@@ -71,6 +71,7 @@ export function traffic(actor,dt,scene,terrain,spatial,player){
   if(scene.stops.some(s=>s.kind==="crossing" && Math.hypot(s.x-actor.x,s.z-actor.z)<7 &&
     scene.actors.some(p=>p.kind==="Walk" && Math.hypot(s.x-p.x,s.z-p.z)<3))) target=0;
   yieldTo(player);
+  yieldTo(player?.shuttle);
   actor.speed+=Math.max(-6*dt,Math.min(2.5*dt,target-actor.speed));
   if(target<.3) actor.speed=0;
   actor.waiting=actor.speed<.1?actor.waiting+dt:0;

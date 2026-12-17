@@ -69,7 +69,7 @@ export function pedestrian(p,dt,scene,terrain,spatial,player){
   const unsafe=p.crossing && scene.actors.some(a=>!a.hidden && a.kind!=='Walk' && a.speed>1 &&
     Math.hypot(a.x-p.x,a.z-p.z)<5+a.speed);
   if(unsafe || (!p.road.bridge && spatial.waterAt(x,z)) || spatial.blocksBuilding(x,z,.31,1.8) ||
-    occupied(p,player,x,z) || scene.actors.some(a=>occupied(p,a,x,z))){
+    occupied(p,player?.shuttle,x,z) || occupied(p,player,x,z) || scene.actors.some(a=>occupied(p,a,x,z))){
     p.blocked=(p.blocked??0)+dt;
     if(p.blocked>2.7+(p.seed%7)*.3) reverse(p);
     return rest();

@@ -76,7 +76,7 @@ function Search({ places, placesLoading, placesIncomplete, onSelect }) {
   );
 }
 
-export function Explorer({ editCharacter, outfit, setOutfit, listener, obstacles, running, setRunning, route,directions,vehicle,setVehicle,places, placesLoading, placesIncomplete, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, hour, chooseTime, traversalReady, sceneAvailable, shareView, cameraCommand }) {
+export function Explorer({ ride, editCharacter, outfit, setOutfit, listener, obstacles, running, setRunning, route,directions,vehicle,setVehicle,places, placesLoading, placesIncomplete, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, hour, chooseTime, traversalReady, sceneAvailable, shareView, cameraCommand }) {
   const [vehiclesOpen,showVehicles]=useState(false);
   useEffect(()=>{
     if(vehiclesOpen) window.dispatchEvent(new window.Event('city-pause'));
@@ -193,7 +193,7 @@ export function Explorer({ editCharacter, outfit, setOutfit, listener, obstacles
 
   return (
     <>
-      <Search places={places} placesLoading={placesLoading} placesIncomplete={placesIncomplete} onSelect={onSelect} />
+      {!ride?.locked && <Search places={places} placesLoading={placesLoading} placesIncomplete={placesIncomplete} onSelect={onSelect} />}
       {detail && <aside className="place-card" aria-label={detail.name}>
         <button className="close-detail" type="button" aria-label="Close place details" onClick={onClose}>×</button>
         <small>{detail.category.replaceAll('_', ' ')}</small>
@@ -224,7 +224,13 @@ export function Explorer({ editCharacter, outfit, setOutfit, listener, obstacles
         <a href={`https://www.openstreetmap.org/?mlat=${detail.coordinates[1]}&mlon=${detail.coordinates[0]}#map=18/${detail.coordinates[1]}/${detail.coordinates[0]}`}
           target="_blank" rel="noreferrer">OpenStreetMap</a>
       </aside>}
-      {sceneAvailable && <nav className="mode-bar" aria-label="Traversal mode">
+      {ride && <div className="boarding">
+        <button disabled={!ride.enabled} onClick={e=>{e.currentTarget.blur();window.dispatchEvent(new window.Event('shuttle'));}}>
+          {ride.enabled && <kbd>F</kbd>} {ride.action}
+        </button>
+        {ride.inside && <small>Passenger · Drag to look around</small>}
+      </div>}
+      {sceneAvailable && !ride?.locked && <nav className="mode-bar" aria-label="Traversal mode">
         {vehiclesOpen && <div className="vehicle-choices" role="group" aria-label="Select vehicle">
           {['Motorcycle','Scooter','Car','Microbus'].map(type=><button type="button" key={type} aria-pressed={type===vehicle}
             onClick={()=>{ setVehicle(type); setMode('Drive'); showVehicles(false); document.querySelector('canvas[tabindex]')?.focus(); }}>{type}</button>)}
@@ -263,7 +269,7 @@ export function Explorer({ editCharacter, outfit, setOutfit, listener, obstacles
             <button type="button" aria-pressed={muted} onClick={()=>setMuted(!muted)}>Mute microbus</button>
           </div>
         </details>
-        {sceneAvailable && <details onToggle={closeOtherOptions}>
+        {sceneAvailable && !ride?.locked && <details onToggle={closeOtherOptions}>
           <summary>View</summary>
           <div className="option-panel">
           <strong>Walking pace</strong>
@@ -296,7 +302,7 @@ export function Explorer({ editCharacter, outfit, setOutfit, listener, obstacles
           </div>
         </details>}
       </div>
-      {mode !== 'Explore' && <>
+      {mode !== 'Explore' && !ride?.locked && <>
         <p className="mode-hint">{mode === 'Walk' ? (running?'WASD run':'WASD walk · Shift run')+' · V view · Click to look' : mode === 'Fly' ? 'WASD move · Q/E altitude · Shift boost · Click to look' : mode === 'Drive' ? vehicle+' · W/S accelerate or reverse · A/D steer · Space brake · H horn' : 'W/S move · A/D steer'}</p>
         <div className="movement" aria-label="Touch movement controls">
           <button type="button" aria-label="Steer left" {...hold('KeyA')}>◀</button>

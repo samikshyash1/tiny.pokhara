@@ -189,3 +189,9 @@ main:has(.place-card) .tile-status { top: 5.2rem; bottom: auto; }
  .wardrobe-options {gap:.22rem;}
  .wardrobe h1 {font-size:1.5rem;margin-bottom:.65rem;}
 }
+
+.boarding {position:absolute;bottom:7.75rem;left:50%;translate:-50% 0;z-index:13;display:grid;gap:.32rem;justify-items:center;width:max-content;max-width:90vw;}
+.boarding button {background:#154d40;color:white;padding:.68rem 1.05rem;box-shadow:var(--shadow);}
+.boarding kbd {padding:.12rem .34rem;border:1px solid #bed9b9;border-radius:.25rem;}
+.boarding small {background:var(--paper);padding:.3rem .5rem;border-radius:.5rem;}
+@media(pointer:coarse){.boarding {bottom:12.8rem;}.boarding kbd{display:none;}}

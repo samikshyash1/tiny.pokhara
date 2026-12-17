@@ -28,6 +28,15 @@ with sync_playwright() as pw:
     page.screenshot(path='data/start.png')
     def button(label):
         return page.get_by_role('button',name=label,exact=True)
+    page.get_by_text('Board microbus',exact=False).first.wait_for()
+    page.keyboard.press('f')
+    page.get_by_text('Request stop',exact=False).first.wait_for()
+    page.screenshot(path='data/cabin.png')
+    page.wait_for_timeout(2500)
+    page.keyboard.press('f')
+    page.get_by_text('Exit microbus',exact=False).first.wait_for()
+    page.keyboard.press('f')
+    button('Walk').wait_for()
     page.get_by_text('View',exact=True).click()
     assert button('Sunrise').get_attribute('aria-pressed') == 'true'
     button('Run pace').click()

@@ -113,6 +113,11 @@ export function advanceMovement(mode, state, input, dt, terrain, spatial, covere
       state.z = z;
     } else {
       function passable(px, pz) {
+        if(input.shuttle){
+          const bus=input.shuttle,dx=px-bus.x,dz=pz-bus.z;
+          if(Math.abs(dx*Math.cos(bus.heading)-dz*Math.sin(bus.heading))<1.3 &&
+            Math.abs(dx*Math.sin(bus.heading)+dz*Math.cos(bus.heading))<3.01) return false;
+        }
         return covered(px, pz) && (!spatial.waterAt(px, pz) || bridgeAt(spatial, px, pz))
           && !spatial.blocksBuilding(px, pz, config.radius, config.clearance)
           && Math.abs(terrain.heightAt(px, pz) - terrain.heightAt(state.x, state.z)) < .6;

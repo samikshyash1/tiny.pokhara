@@ -18,3 +18,62 @@ test('microbus has a clear interior, framed glazing and moving boarding panel',(
     if(detailed) assert.ok(open.some(p=>p[0]==='ring'));
   }
 });
+
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { project } from '../src/geo/projection.js';
+import { openingFocus } from '../src/geo/config.js';
+import { activeTiles,decodeChunk } from '../src/geo/dataset.js';
+import { createSpatialIndex } from '../src/geo/spatial.js';
+import { advanceShuttle,createShuttle,interact,local,shuttleRoute } from '../src/simulation/shuttle.js';
+
+const {version}=JSON.parse(readFileSync('public/city/manifest.json'));
+const chunks=activeTiles(openingFocus).slice(0,4).map(tile=>decodeChunk(JSON.parse(gunzipSync(
+  readFileSync('public/city/'+version+'/'+tile.id.replaceAll('/','-')+'.gz'))),tile));
+const spatial=createSpatialIndex(chunks),terrain={heightAt:(x,z)=>.02*z+.01*x};
+const route=shuttleRoute(chunks);
+const [x,z]=project(openingFocus);
+test('Lakeside boarding, travel and exit follow the mapped road with bounded steps',()=>{
+  const bus=createShuttle(route,terrain,spatial);
+  const walker={x,z};
+  interact(bus,walker,terrain,spatial,[]);
+  assert.equal(bus.state,'boarding');
+  for(let i=0;i<4200 && bus.state!=='stopped';i++){
+    const before={...bus};
+    const pose=advanceShuttle(bus,1/60,terrain,spatial,[]);
+    if(pose){
+      assert.ok(Math.hypot(pose.x-walker.x,pose.z-walker.z)<.04);
+      Object.assign(walker,pose);
+    }
+    if(bus.speed) assert.equal(bus.door,0);
+    assert.ok(Math.hypot(bus.x-before.x,bus.z-before.z)<.17);
+    assert.ok(!spatial.blocksBuilding(bus.x,bus.z,1,2.45));
+    assert.ok(spatial.nearestRoad(bus.x,bus.z,3));
+  }
+  assert.equal(bus.state,'stopped');
+  assert.ok(Math.hypot(bus.x+2745.597,bus.z+419.696)<9);
+  interact(bus,walker,terrain,spatial,[{kind:'Car',...local(bus,2,.63)}]);
+  assert.equal(bus.state,'stopped');
+  interact(bus,walker,terrain,spatial,[]);
+  assert.equal(bus.state,'exiting');
+  for(let i=0;i<420;i++){
+    const pose=advanceShuttle(bus,1/60,terrain,spatial,[]);
+    if(pose) Object.assign(walker,pose);
+  }
+  assert.equal(bus.state,'arrived');
+  assert.equal(bus.door,0);
+  assert.ok(spatial.covered(walker.x,walker.z) && !spatial.blocksBuilding(walker.x,walker.z,.4,1.8));
+});
+test('shuttle brakes behind traffic, resumes and honors a requested stop',()=>{
+  const bus=createShuttle(route,terrain,spatial);
+  bus.state='riding';
+  const car={kind:'Car',...local(bus,0,14)};
+  for(let i=0;i<180;i++) advanceShuttle(bus,1/30,terrain,spatial,[car]);
+  assert.equal(bus.speed,0);
+  assert.ok(Math.hypot(bus.x-car.x,bus.z-car.z)>5);
+  for(let i=0;i<120;i++) advanceShuttle(bus,1/30,terrain,spatial,[]);
+  assert.ok(bus.speed>5);
+  interact(bus,{x,z},terrain,spatial,[]);
+  for(let i=0;i<120;i++) advanceShuttle(bus,1/30,terrain,spatial,[]);
+  assert.equal(bus.state,'stopped');
+});
