@@ -56,6 +56,7 @@ function App() {
   const [weather, setWeather] = useState(null);
   const [layers, setLayers] = useState({ buildings: true, roads: true, water: true, vegetation: true, landmarks: true, shadows: false, life:true, rain:false, cycle:false, activity: false });
   const obstacles = useRef([]);
+  const listener = useRef(null);
   const player = useRef(null);
   const [running,setRunning] = useState(false);
   const [vehicle,setVehicle] = useState('Car');
@@ -293,7 +294,7 @@ function App() {
         <RenderBoundary>
           <div className="absolute inset-0" role="region" aria-label="Interactive 3D miniature of Pokhara">
             <Suspense fallback={<p className="notice" role="status">Loading the 3D scene…</p>}>
-              <Scene running={running} hour={hour} route={route} obstacles={obstacles} player={player} vehicle={vehicle} terrain={terrain} chunks={chunks} reset={reset} selected={selected}
+              <Scene listener={listener} running={running} hour={hour} route={route} obstacles={obstacles} player={player} vehicle={vehicle} terrain={terrain} chunks={chunks} reset={reset} selected={selected}
                 onSelect={choosePlace} mode={mode} layers={layers} input={input}
                 reportFocus={reportFocus} night={isNight(hour)} shareView={shareView} cameraCommand={cameraCommand} spatial={spatial} />
             </Suspense>
@@ -306,7 +307,7 @@ function App() {
           {retryAvailable && <button type="button" onClick={retry}>Retry</button>}
         </div>
       )}
-      <Explorer running={running} setRunning={setRunning} route={route} directions={version?directions:null} vehicle={vehicle} setVehicle={setVehicle} places={places} placesLoading={placesLoading} placesIncomplete={placesIncomplete} detail={detail} onSelect={choosePlace} onClose={() => { routeId.current++;setRoute(null);setDetail(null); setSelected(null); }}
+      <Explorer listener={listener} obstacles={obstacles} running={running} setRunning={setRunning} route={route} directions={version?directions:null} vehicle={vehicle} setVehicle={setVehicle} places={places} placesLoading={placesLoading} placesIncomplete={placesIncomplete} detail={detail} onSelect={choosePlace} onClose={() => { routeId.current++;setRoute(null);setDetail(null); setSelected(null); }}
         mode={mode} setMode={changeMode} input={input} reset={resetCamera} layers={layers} setLayers={setLayers}
         weather={weather} hour={hour} chooseTime={chooseTime} traversalReady={traversalReady} sceneAvailable={Boolean(terrain)} shareView={shareView} cameraCommand={cameraCommand} />
       <Credits local={Boolean(version)} />

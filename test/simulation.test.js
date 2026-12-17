@@ -90,3 +90,15 @@ test('microbus alternates melodies and schedules finite notes',()=>{
   for(;ctx.currentTime<60;ctx.currentTime+=.08) tick();
   assert.ok(notes>300 && notes<600);
 });
+
+import { horn,bearing } from '../src/simulation/audio.js';
+test('stereo follows heading and horn variants have cooldowns',()=>{
+  assert.equal(bearing({x:0,z:0,heading:0},{x:2,z:0}).pan,-1);
+  const pitches=[];
+  const param={setValueAtTime(v){if(v)pitches.push(v);},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}};
+  const node={gain:param,frequency:param,connect(){return node;},start(){},stop(){}};
+  const ctx={currentTime:8,createGain:()=>node,createOscillator:()=>node};
+  assert.equal(horn(ctx,node,'Microbus',()=>0),12);
+  assert.ok(horn(ctx,node,'Scooter',()=>.9)>12);
+  assert.ok(pitches[0]<pitches[2]);
+});

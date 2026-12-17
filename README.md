@@ -30,3 +30,5 @@ Run `npm test`, `npm run lint` and `npm run build`. For the optional offline bro
 ## Loading
 
 The versioned geographic snapshot is served from public/city. Missing manifests or ?legacy select the older OpenFreeMap vector loader. City and skyline elevation tiles are served locally with remote elevation fallback for the city. Weather and optional photos require network access. The View menu provides environmental controls. Disable pedestrians and traffic, rain and animation for on-demand Explore rendering.
+
+Audio is opt-in. Use ♫ for channel levels and H for the driving horn. Melodies and effects are synthesized in Web Audio. The original Nepali dialogue in public/voices was synthesized offline using eSpeak NG via scripts/voices.py.

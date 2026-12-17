@@ -1,4 +1,4 @@
-import { playlist } from '../simulation/music.js';
+import { defaults,mixer } from '../simulation/audio.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { searchPlaces } from '../geo/search.js';
 import { condition, presets } from '../weather.js';
@@ -75,7 +75,7 @@ function Search({ places, placesLoading, placesIncomplete, onSelect }) {
   );
 }
 
-export function Explorer({ running, setRunning, route,directions,vehicle,setVehicle,places, placesLoading, placesIncomplete, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, hour, chooseTime, traversalReady, sceneAvailable, shareView, cameraCommand }) {
+export function Explorer({ listener, obstacles, running, setRunning, route,directions,vehicle,setVehicle,places, placesLoading, placesIncomplete, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, hour, chooseTime, traversalReady, sceneAvailable, shareView, cameraCommand }) {
   const [vehiclesOpen,showVehicles]=useState(false);
   useEffect(()=>{
     if(vehiclesOpen) window.dispatchEvent(new window.Event('city-pause'));
@@ -102,24 +102,30 @@ export function Explorer({ running, setRunning, route,directions,vehicle,setVehi
   });
   const [sound, setSound] = useState(false);
   const audio = useRef(null);
-  const music = useRef(null);
-  const [volume,setVolume]=useState(.55);
+  const [levels,setLevels]=useState(defaults);
   const [muted,setMuted]=useState(false);
   const onboard=mode==='Drive' && vehicle==='Microbus';
   useEffect(()=>{
-    if(!sound) return;
-    const {gain,tick}=music.current;
-    gain.gain.setTargetAtTime(onboard && !muted ? volume : 0,audio.current.currentTime,.12);
-    if(!onboard || muted) return;
-    const timer=window.setInterval(tick,80);
-    return ()=>window.clearInterval(timer);
-  },[onboard,sound,muted,volume]);
+    const apply=()=>audio.current?.mix.set(sound && !document.hidden,
+      {...levels,Microbus:muted?0:levels.Microbus},onboard);
+    const horn=e=>{
+      if(mode==='Drive' && e.code==='KeyH' && !e.repeat && !e.target.closest?.('input,textarea,select'))
+        audio.current?.mix.honk(vehicle);
+    };
+    apply();
+    document.addEventListener('visibilitychange',apply);
+    window.addEventListener('keydown',horn);
+    return ()=>{
+      document.removeEventListener('visibilitychange',apply);
+      window.removeEventListener('keydown',horn);
+    };
+  },[onboard,sound,muted,levels,mode,vehicle]);
   const favorite = detail && favorites.some(place => placeKey(place) === placeKey(detail));
 
   useEffect(() => {
     try { window.localStorage.setItem('tiny-pokhara-favorites', JSON.stringify(favorites)); } catch { /* Private storage can be unavailable. */ }
   }, [favorites]);
-  useEffect(() => () => { audio.current?.close().catch(() => {}); }, []);
+  useEffect(() => () => { audio.current?.mix.close().catch(() => {}); }, []);
 
   function closeOtherOptions(event) {
     if (!event.currentTarget.open) return;
@@ -136,29 +142,9 @@ export function Explorer({ running, setRunning, route,directions,vehicle,setVehi
     try {
       if (!audio.current) {
         const context = new window.AudioContext();
-        audio.current = context;
-        const bus=context.createGain();
-        bus.gain.value=0;
-        bus.connect(context.destination);
-        music.current={gain:bus,tick:playlist(context,bus)};
-        const buffer = context.createBuffer(1, context.sampleRate * 4, context.sampleRate);
-        const samples = buffer.getChannelData(0);
-        let last = 0;
-        for (let i = 0; i < samples.length; i++) {
-          last = (last + (Math.random() * 2 - 1) * .035) / 1.04;
-          const fade = Math.min(1, i / 3000, (samples.length - i - 1) / 3000);
-          samples[i] = last * fade;
-        }
-        const wind = context.createBufferSource();
-        const gain = context.createGain();
-        gain.gain.value = .28;
-        wind.buffer = buffer;
-        wind.loop = true;
-        wind.connect(gain).connect(context.destination);
-        wind.start();
+        audio.current = {context,mix:mixer(context,listener,obstacles)};
       }
-      if (sound) await audio.current.suspend();
-      else await audio.current.resume();
+      if (!sound) await audio.current.context.resume();
       setSound(!sound);
     } catch {
       setControlMessage('Sound is unavailable in this browser.');
@@ -261,6 +247,16 @@ export function Explorer({ running, setRunning, route,directions,vehicle,setVehi
           </div>
         </details>
         <button className="sound" type="button" aria-pressed={sound} onClick={toggleSound}>{sound ? 'Sound on' : 'Sound off'}</button>
+        <details onToggle={closeOtherOptions}>
+          <summary aria-label="Audio settings">♫</summary>
+          <div className="option-panel mixer">
+            {Object.entries(levels).map(([key,value])=><label key={key}>{key}
+              <input aria-label={key+' volume'} type="range" min="0" max="1" step=".05" value={value}
+                onChange={event=>setLevels({...levels,[key]:Number(event.target.value)})}/>
+            </label>)}
+            <button type="button" aria-pressed={muted} onClick={()=>setMuted(!muted)}>Mute microbus</button>
+          </div>
+        </details>
         {sceneAvailable && <details onToggle={closeOtherOptions}>
           <summary>View</summary>
           <div className="option-panel">
@@ -273,9 +269,6 @@ export function Explorer({ running, setRunning, route,directions,vehicle,setVehi
               <button type="button" key={name} aria-pressed={!layers.cycle && hour === value}
                 onClick={() => chooseTime(value)}>{name}</button>)}
           </div>
-          <label>Microbus music<input type="range" min="0" max="1" step=".05" value={volume}
-            onChange={event=>setVolume(Number(event.target.value))}/></label>
-          <button type="button" aria-pressed={muted} onClick={()=>setMuted(!muted)}>Mute microbus</button>
           <button type="button" onClick={reset}>Reset view</button>
           <button type="button" disabled={mode !== 'Explore'} onClick={copyView}>Copy view link</button>
           {sharedUrl && <input type="url" className="share-link" aria-label="View link" readOnly
@@ -292,7 +285,7 @@ export function Explorer({ running, setRunning, route,directions,vehicle,setVehi
         </details>}
       </div>
       {mode !== 'Explore' && <>
-        <p className="mode-hint">{mode === 'Walk' ? (running?'WASD run':'WASD walk · Shift run')+' · V view · Click to look' : mode === 'Fly' ? 'WASD move · Q/E altitude · Shift boost · Click to look' : mode === 'Drive' ? vehicle+' · W/S accelerate or reverse · A/D steer · Space brake' : 'W/S move · A/D steer'}</p>
+        <p className="mode-hint">{mode === 'Walk' ? (running?'WASD run':'WASD walk · Shift run')+' · V view · Click to look' : mode === 'Fly' ? 'WASD move · Q/E altitude · Shift boost · Click to look' : mode === 'Drive' ? vehicle+' · W/S accelerate or reverse · A/D steer · Space brake · H horn' : 'W/S move · A/D steer'}</p>
         <div className="movement" aria-label="Touch movement controls">
           <button type="button" aria-label="Steer left" {...hold('KeyA')}>◀</button>
           <button type="button" aria-label="Move forward" {...hold('KeyW')}>▲</button>

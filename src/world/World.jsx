@@ -329,7 +329,7 @@ function Sun({ lighting, terrain, focus, shadows, chunks, buildings, landmarks }
     shadow-normalBias={.85} shadow-bias={-.0002} />;
 }
 
-export function World({ running, hour,route,obstacles, reportFocus, player, vehicle, terrain, chunks, reset, selected, onSelect, mode, layers, input, night, shareView, cameraCommand, spatial }) {
+export function World({ listener, running, hour,route,obstacles, reportFocus, player, vehicle, terrain, chunks, reset, selected, onSelect, mode, layers, input, night, shareView, cameraCommand, spatial }) {
   const [detailFocus, setDetailFocus] = useState(() => {
     const view = parseView(window.location.hash);
     return view ? project(view.coordinates) : focus;
@@ -369,7 +369,10 @@ export function World({ running, hour,route,obstacles, reportFocus, player, vehi
     trees.geometry.dispose();
     trees.material.dispose();
   }, [materials, waterMaterial, roadMaterial, trees]);
-  useFrame((_, delta) => {
+  useFrame(({camera}, delta) => {
+    listener.current=mode==='Explore'
+      ? {x:detailFocus[0],z:detailFocus[1],heading:Math.atan2(detailFocus[0]-camera.position.x,detailFocus[1]-camera.position.z)}
+      : player.current;
     if (!layers.activity || !layers.water) return;
     const offset = waterMaterial.normalMap.offset;
     offset.x = (offset.x + Math.min(delta, .05) * .055) % 1;
