@@ -4,7 +4,7 @@ import { frontage, roofType, styleFor } from './architecture.js';
 import { Instances } from './Instances.jsx';
 import { containsPoint } from '../geo/spatial.js';
 
-export function Sign({label,position,angle,width}) {
+export function Sign({label,position,angle,width,height=.64}) {
   const map=useMemo(()=>{
     const canvas=document.createElement('canvas');
     canvas.width=512; canvas.height=80;
@@ -19,7 +19,7 @@ export function Sign({label,position,angle,width}) {
   },[label]);
   useEffect(()=>()=>map.dispose(),[map]);
   return <mesh position={position} rotation={[0,angle,0]}>
-    <planeGeometry args={[width,.64]}/><meshBasicMaterial map={map}/>
+    <planeGeometry args={[width,height]}/><meshBasicMaterial map={map}/>
   </mesh>;
 }
 

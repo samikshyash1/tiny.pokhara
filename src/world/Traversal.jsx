@@ -155,7 +155,7 @@ export function Traversal({ profile, outfit, running, obstacles,player,vehicle,n
     const turn=facing-avatar.heading;
     avatar.heading=mode==='Walk' ? avatar.heading+Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-18*dt)) : state.heading;
     avatar.roll=mode==='Drive' && ['Motorcycle','Scooter'].includes(vehicle)?Math.min(1,Math.abs(state.speed)/5)*state.steering*.19:0;
-    Object.assign(avatar,{profile,outfit,hidden:firstPerson,role:'player',kind:mode==='Drive'?vehicle:'Walk',x:state.x,y,z:state.z});
+    Object.assign(avatar,{detailed:true,steering:state.steering,profile,outfit,hidden:firstPerson,role:'player',kind:mode==='Drive'?vehicle:'Walk',x:state.x,y,z:state.z});
     player.current={x:state.x,z:state.z,heading:state.heading,speed:state.speed,kind:avatar.kind};
     if(mode==='Drive'){
       const wheelbase=vehicle==='Microbus'?3.44:vehicle==='Car'?2.58:1.35;
@@ -200,9 +200,16 @@ export function Traversal({ profile, outfit, running, obstacles,player,vehicle,n
     {night && mode==='Drive' && <spotLight ref={beams} color="#fff3d7" distance={33} intensity={165} angle={.55} penumbra={.47}/>}
     <group ref={model}><Transport mode={mode} />
       {mode==='Drive' && vehicle==='Microbus' && <>
-        <Sign label="पोखरा • नगर बस" position={[0,2.08,-2.62]} angle={Math.PI} width={1.48}/>
-        <Sign label="POKHARA • पोखरा" position={[0,2.09,2.43]} angle={0} width={1.48}/>
+        <BusSigns/>
       </>}</group>
     {(mode==='Walk'||mode==='Drive') && <Actors actors={actors} night={night} shadows/>}
+  </>;
+}
+
+export function BusSigns(){
+  return <>
+    <Sign label="लेकसाइड • हल्लनचोक" position={[0,2.23,-2.607]} angle={Math.PI} width={1.59} height={.19}/>
+    <Sign label="LAKESIDE • पोखरा" position={[0,2.24,2.409]} angle={0} width={1.59} height={.199}/>
+    <Sign label="ग १ ख ०४२६" position={[0,.614,-2.712]} angle={Math.PI} width={.5} height={.15}/>
   </>;
 }

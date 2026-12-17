@@ -5,6 +5,7 @@ import { Color,Object3D } from 'three';
 import { person,distantPerson } from '../simulation/people.js';
 
 export function Actors({actors,update,night,shadows=false}) {
+  const glass=useRef(),ring=useRef();
   const boxes=useRef(),round=useRef(),wheel=useRef(),lit=useRef();
   const [base,part,color]=useMemo(()=>[new Object3D(),new Object3D(),new Color()],[]);
   const elapsed=useRef(0);
@@ -16,7 +17,7 @@ export function Actors({actors,update,night,shadows=false}) {
     if(dt) elapsed.current=0;
     if(update && !dt && boxes.current.userData.drawn) return;
     boxes.current.userData.drawn=true;
-    const meshes={box:boxes.current,round:round.current,wheel:wheel.current,lit:lit.current};
+    const meshes={glass:glass.current,ring:ring.current,box:boxes.current,round:round.current,wheel:wheel.current,lit:lit.current};
     for(const mesh of Object.values(meshes)) mesh.count=0;
     function draw(shape,x,y,z,w,h,d,tint,pitch=0,roll=0) {
       const mesh=meshes[shape];
@@ -55,9 +56,9 @@ export function Actors({actors,update,night,shadows=false}) {
       }
     }
   });
-  return [boxes,round,wheel,lit].map((ref,i)=>
-    <instancedMesh key={i} ref={ref} args={[undefined,undefined,Math.max(1,actors.length)*[52,actors.length===1?72:36,8,4][i]]} castShadow={shadows && i<3} frustumCulled={false}>
-      {i===1?<sphereGeometry args={actors.length===1?[.5,26,18]:[.5,10,7]}/>:i===2?<cylinderGeometry args={[.5,.5,1,16]}/>:<boxGeometry/>}
-      {i===3?<meshBasicMaterial/>:<meshStandardMaterial roughness={.73}/>}
+  return [boxes,round,wheel,lit,glass,ring].map((ref,i)=>
+    <instancedMesh key={i} ref={ref} args={[undefined,undefined,Math.max(1,actors.length)*[actors.length===1?188:114,actors.length===1?72:36,8,8,12,1][i]]} castShadow={shadows && i<3} frustumCulled={false}>
+      {i===5?<torusGeometry args={[.45,.052,8,24]}/>:i===1?<sphereGeometry args={actors.length===1?[.5,26,18]:[.5,10,7]}/>:i===2?<cylinderGeometry args={[.5,.5,1,16]}/>:<boxGeometry/>}
+      {i===4?<meshStandardMaterial transparent opacity={.22} depthWrite={false} roughness={.14}/>:i===3?<meshBasicMaterial/>:<meshStandardMaterial roughness={.73}/>}
     </instancedMesh>);
 }
