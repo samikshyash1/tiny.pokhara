@@ -4,14 +4,23 @@ import { waterSurfaceAt } from './water.js';
 
 const settings = {
   Walk: { speed: 2.25, response: 13, radius: .38, clearance: 1.85 },
-  Motorcycle: { speed: 20, response: 3.7, radius:.43, clearance:1.9 },
-  Scooter: { speed: 15, response: 3.1, radius:.4, clearance:1.85 },
-  Drive: { speed: 23, response: 2.8, radius: .95, clearance: 1.7 },
+  Motorcycle: { speed: 20, acceleration: 7, turn: 2.8, response: 3.7, radius:.43, clearance:1.9 },
+  Scooter: { speed: 15, acceleration: 4.8, turn: 2.3, response: 3.1, radius:.4, clearance:1.85 },
+  Drive: { speed: 23, acceleration: 5.5, turn: 4.7, response: 2.8, radius: .95, clearance: 1.7 },
   Sail: { speed: 11, response: 2.3, radius: 1.05 },
   Fly: { speed: 72, response: 2.8, radius: 0 },
 };
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
-const angleDelta = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+function drive(state, input, config, desired, dt) {
+  const reversing = desired * state.speed < 0;
+  const brake = input.brake || reversing;
+  const target = brake ? 0 : desired;
+  const rate = brake ? 10 : !desired ? 2.7 : desired < 0 ? 3.4 : config.acceleration;
+  state.speed += clamp(target-state.speed, -rate*dt, rate*dt);
+  state.steering = (state.steering ?? 0) + (clamp(input.steer || 0,-1,1)-(state.steering ?? 0)) * (1-Math.exp(-10*dt));
+  const yaw = state.speed / (config.turn + .05 * state.speed ** 2);
+  state.heading -= state.steering * yaw * dt;
+}
 
 export function sidewalkHeight(road,distance){
   if (!road.tags?.sidewalk?.match(/^(both|yes)$/)) return 0;
@@ -49,9 +58,11 @@ export function advanceMovement(mode, state, input, dt, terrain, spatial, covere
   const normalized = forward && right ? Math.SQRT1_2 : 1;
   const desired = (braking ? 0 : forward) * config.speed * normalized
     * (isWalk && input.boost ? 2.35 : isFly && input.boost ? 1.85 : mode === 'Drive' && forward < 0 ? .4 : 1);
-  state.speed += (desired - state.speed) * (braking ? 1 - Math.exp(-9 * dt) : response);
-  const steerScale = mode === 'Drive' ? Math.min(1, Math.abs(state.speed) / 2) * Math.sign(state.speed) : 1;
-  if (!isWalk) state.heading -= steering * dt * (isFly ? 1.05 : mode==='Drive' && input.vehicle==='Scooter' ? 2.2 : 1.85) * steerScale;
+  if (mode==='Drive' && input.vehicle) drive(state,input,config,desired,dt);
+  else {
+    state.speed += (desired - state.speed) * (braking ? 1 - Math.exp(-9 * dt) : response);
+    if (!isWalk) state.heading -= steering * dt * (isFly ? 1.05 : 1.85);
+  }
   state.sideSpeed += (right * config.speed * normalized * (isWalk && input.boost ? 2.35 : 1) - state.sideSpeed) * response;
   if (isFly) {
     state.climb += (input.vertical * 55 - state.climb) * response;
@@ -88,18 +99,16 @@ export function advanceMovement(mode, state, input, dt, terrain, spatial, covere
       if (!road || wrongWay || !covered(x,z) || road.distance > roadWidth(road.road) / 2 + .75
         || (!road.road.bridge && spatial.waterAt(x, z))
         || spatial.blocksBuilding(x, z, config.radius, config.clearance)
-        || input.obstacles?.some(p=>Math.hypot(p.x-x,p.z-z)<config.radius+(p.kind==='Car'?1.65:.68))) {
+        || input.obstacles?.some(p=>{
+          const gap=Math.hypot(p.x-x,p.z-z);
+          return !p.hidden && gap<config.radius+(p.kind==='Car'?1.8:.7)
+            && gap<=Math.hypot(p.x-state.x,p.z-state.z);
+        })) {
         state.speed = 0;
         break;
       }
       state.x = x;
       state.z = z;
-      if (!steering && Math.abs(state.speed) > .2) {
-        const [[ax, az], [bx, bz]] = road.road.points;
-        const bearing = Math.atan2(bx - ax, bz - az);
-        const forwardBearing = Math.abs(angleDelta(state.heading, bearing)) > Math.PI / 2 ? bearing + Math.PI : bearing;
-        state.heading += angleDelta(state.heading, forwardBearing) * (1 - Math.exp(-3 * dt / steps));
-      }
     } else {
       function passable(px, pz) {
         return covered(px, pz) && (!spatial.waterAt(px, pz) || bridgeAt(spatial, px, pz))

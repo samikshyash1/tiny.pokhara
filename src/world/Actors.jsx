@@ -25,7 +25,7 @@ export function Actors({actors,update,night,shadows=false}) {
       update?.(actor,Math.min(delta,.075));
       if(actor.hidden) continue;
       base.position.set(actor.x,actor.y,actor.z);
-      base.rotation.set(0,actor.heading,actor.roll??0,'YXZ');
+      base.rotation.set(actor.pitch??0,actor.heading,actor.roll??0,'YXZ');
       base.scale.setScalar(actor.scale??1);
       base.updateMatrix();
       const car=actor.kind==='Car';

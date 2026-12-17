@@ -82,6 +82,7 @@ export function Traversal({ running, obstacles,player,vehicle,night,mode, terrai
     function endLook(event) {
       if (look.current.pointer?.id === event.pointerId) look.current.pointer = null;
     }
+    document.addEventListener('visibilitychange',blur);
     window.addEventListener('keydown', keydown);
     window.addEventListener('keyup', keyup);
     window.addEventListener('blur', blur);
@@ -94,6 +95,7 @@ export function Traversal({ running, obstacles,player,vehicle,night,mode, terrai
     window.addEventListener('pointercancel', endLook);
     return () => {
       blur();
+      document.removeEventListener('visibilitychange',blur);
       window.removeEventListener('keydown', keydown);
       window.removeEventListener('keyup', keyup);
       window.removeEventListener('blur', blur);
@@ -105,7 +107,7 @@ export function Traversal({ running, obstacles,player,vehicle,night,mode, terrai
       window.removeEventListener('pointercancel', endLook);
       if (document.pointerLockElement === canvas) document.exitPointerLock();
     };
-  }, [input, canvas, mode]);
+  }, [input, canvas, mode, vehicle]);
 
   useFrame((_, elapsed) => {
     const dt = Math.min(elapsed, .075);
@@ -119,6 +121,9 @@ export function Traversal({ running, obstacles,player,vehicle,night,mode, terrai
       target.current.copy(camera.getWorldDirection(chase.current).multiplyScalar(20).add(camera.position));
     }
     const state = location.current;
+    if (mode==='Drive' && state.vehicle!==vehicle) {
+      Object.assign(state,{vehicle,speed:0,steering:0});
+    }
     state.heading += look.current.yaw;
     look.current.yaw = 0;
     const down = (...codes) => codes.some(code => pressed.current.has(code) || input.current.has(code));
@@ -150,7 +155,12 @@ export function Traversal({ running, obstacles,player,vehicle,night,mode, terrai
     avatar.heading=mode==='Walk' ? avatar.heading+Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-18*dt)) : state.heading;
     avatar.roll=mode==='Drive' && vehicle!=='Car'?Math.min(1,Math.abs(state.speed)/5)*(lateral+arrows)*.19:0;
     Object.assign(avatar,{hidden:firstPerson,role:'player',kind:mode==='Drive'?vehicle:'Walk',x:state.x,y,z:state.z});
-    player.current={x:state.x,z:state.z,heading:state.heading};
+    player.current={x:state.x,z:state.z,heading:state.heading,speed:state.speed,kind:avatar.kind};
+    if(mode==='Drive'){
+      const wheelbase=vehicle==='Car'?2.58:1.35;
+      const rise=offset=>terrain.heightAt(state.x+Math.sin(state.heading)*offset,state.z+Math.cos(state.heading)*offset);
+      avatar.pitch=-Math.atan2(rise(wheelbase/2)-rise(-wheelbase/2),wheelbase);
+    }
     if(beams.current){
       beams.current.position.set(state.x+Math.sin(state.heading)*2,y+1,state.z+Math.cos(state.heading)*2);
       beams.current.target.position.set(state.x+Math.sin(state.heading)*14,y,state.z+Math.cos(state.heading)*14);
@@ -174,7 +184,7 @@ export function Traversal({ running, obstacles,player,vehicle,night,mode, terrai
     chase.current.set(state.x - dx * clear, y + eye, state.z - dz * clear);
     const ground = terrain.heightAt(chase.current.x, chase.current.z);
     chase.current.y = Math.max(chase.current.y, ground + 1.45);
-    const blend = 1 - Math.exp(-dt * (mode === 'Walk' ? 16 : 7));
+    const blend = 1 - Math.exp(-dt * (mode === 'Walk' ? 16 : mode==='Drive' ? 10 : 7));
     camera.position.lerp(chase.current, blend);
     camera.position.y = Math.max(camera.position.y, terrain.heightAt(camera.position.x, camera.position.z) + 1.35);
     chase.current.set(state.x + dx * 5, y + (mode === 'Walk' ? firstPerson?1.66:1.34 : .22) + Math.tan(look.current.pitch) * 8, state.z + dz * 5);

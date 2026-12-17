@@ -60,3 +60,21 @@ test('walk, turn, run, stop and plant feet by distance',()=>{
     assert.ok(Math.abs(a.z-b.z-.1*(1.65+1.05*run))<1e-6);
   }
 });
+
+test('drive with steering, brake to rest, reverse and escape overlaps',()=>{
+  const roads=createSpatialIndex([{roads:[{...road,tags:{highway:'primary'}}],water:[],buildings:[]}]);
+  for(const vehicle of ['Motorcycle','Car','Scooter']){
+    const state={x:0,z:0,speed:0,sideSpeed:0,heading:0};
+    const step=(forward,steer,brake=false,obstacles=[])=>advanceMovement('Drive',state,
+      {vehicle,forward,steer,brake,obstacles},1/60,terrain,roads);
+    for(let i=0;i<35;i++) step(1,1);
+    assert.ok(state.z>0 && state.heading<0 && state.heading>-.8);
+    for(let i=0;i<30;i++) step(1,0,true);
+    assert.equal(state.speed,0);
+    const obstacle={x:state.x,z:state.z+.4,kind:'Walk'};
+    for(let i=0;i<30;i++) step(-1,0,false,[obstacle]);
+    assert.ok(state.speed<0 && state.z<obstacle.z-.5);
+    for(let i=0;i<30;i++) step(1,0);
+    assert.ok(state.speed>0);
+  }
+});
