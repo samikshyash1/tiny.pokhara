@@ -1,7 +1,7 @@
 const denied = new Set(['no','private','agricultural','forestry']);
 export function accessible(tags, mode) {
   const walk = mode === 'Walk';
-  const vehicle = mode === 'Car' || mode === 'Drive' ? 'motorcar' : 'motorcycle';
+  const vehicle = ['Motorcycle','Scooter'].includes(mode) ? 'motorcycle' : 'motorcar';
   const specific = walk ? tags.foot : tags[vehicle] ?? tags.motor_vehicle ?? tags.vehicle;
   if (denied.has(specific ?? tags.access)) return false;
   if (specific === 'yes' || specific === 'designated') return true;

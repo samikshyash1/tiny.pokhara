@@ -35,7 +35,7 @@ with sync_playwright() as pw:
         assert button(preset).get_attribute('aria-pressed') == 'true'
         assert not cycle.is_checked()
     page.keyboard.press('Escape')
-    for mode in ['Motorcycle','Scooter','Car']:
+    for mode in ['Motorcycle','Scooter','Car','Microbus']:
         button('Drive').click()
         button(mode).click()
         page.keyboard.press('Escape')

@@ -1,3 +1,4 @@
+import { Sign } from './Facades.jsx';
 import { gait } from '../simulation/gait.js';
 import { Actors } from './Actors.jsx';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -157,10 +158,11 @@ export function Traversal({ running, obstacles,player,vehicle,night,mode, terrai
     Object.assign(avatar,{hidden:firstPerson,role:'player',kind:mode==='Drive'?vehicle:'Walk',x:state.x,y,z:state.z});
     player.current={x:state.x,z:state.z,heading:state.heading,speed:state.speed,kind:avatar.kind};
     if(mode==='Drive'){
-      const wheelbase=vehicle==='Car'?2.58:1.35;
+      const wheelbase=vehicle==='Microbus'?3.44:vehicle==='Car'?2.58:1.35;
       const rise=offset=>terrain.heightAt(state.x+Math.sin(state.heading)*offset,state.z+Math.cos(state.heading)*offset);
       avatar.pitch=-Math.atan2(rise(wheelbase/2)-rise(-wheelbase/2),wheelbase);
     }
+    if(mode==='Drive') model.current.rotation.set(avatar.pitch,state.heading,0,'YXZ');
     if(beams.current){
       beams.current.position.set(state.x+Math.sin(state.heading)*2,y+1,state.z+Math.cos(state.heading)*2);
       beams.current.target.position.set(state.x+Math.sin(state.heading)*14,y,state.z+Math.cos(state.heading)*14);
@@ -172,7 +174,7 @@ export function Traversal({ running, obstacles,player,vehicle,night,mode, terrai
       onFocus(lastFocus.current);
     }
     const dx = Math.sin(state.heading), dz = Math.cos(state.heading);
-    const distance = mode === 'Fly' ? 36 : mode === 'Walk' ? firstPerson?0:5.85 : vehicle==='Car' ? 10.5 : 7.8;
+    const distance = mode === 'Fly' ? 36 : mode === 'Walk' ? firstPerson?0:5.85 : vehicle==='Microbus' ? 13 : vehicle==='Car' ? 10.5 : 7.8;
     const eye = mode === 'Walk' ? firstPerson?1.66:2.24 : Math.max(3.5, distance * .32);
     let clear=distance;
     if (mode==='Walk'||mode==='Drive') {
@@ -194,7 +196,11 @@ export function Traversal({ running, obstacles,player,vehicle,night,mode, terrai
 
   return <>
     {night && mode==='Drive' && <spotLight ref={beams} color="#fff3d7" distance={33} intensity={165} angle={.55} penumbra={.47}/>}
-    <group ref={model}><Transport mode={mode} /></group>
+    <group ref={model}><Transport mode={mode} />
+      {mode==='Drive' && vehicle==='Microbus' && <>
+        <Sign label="पोखरा • नगर बस" position={[0,2.08,-2.62]} angle={Math.PI} width={1.48}/>
+        <Sign label="POKHARA • पोखरा" position={[0,2.09,2.43]} angle={0} width={1.48}/>
+      </>}</group>
     {(mode==='Walk'||mode==='Drive') && <Actors actors={actors} night={night} shadows/>}
   </>;
 }

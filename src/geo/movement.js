@@ -4,6 +4,7 @@ import { waterSurfaceAt } from './water.js';
 
 const settings = {
   Walk: { speed: 2.25, response: 13, radius: .38, clearance: 1.85 },
+  Microbus: { speed: 16, acceleration: 3.5, turn: 6.4, response: 2, radius: 1.08, clearance: 2.4 },
   Motorcycle: { speed: 20, acceleration: 7, turn: 2.8, response: 3.7, radius:.43, clearance:1.9 },
   Scooter: { speed: 15, acceleration: 4.8, turn: 2.3, response: 3.1, radius:.4, clearance:1.85 },
   Drive: { speed: 23, acceleration: 5.5, turn: 4.7, response: 2.8, radius: .95, clearance: 1.7 },

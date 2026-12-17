@@ -9,6 +9,31 @@ export function vehicle(draw,{kind,seed,phase},night) {
     box(x,r,z,w+.022,.055,r*1.21,'#374246',phase);
   };
   const lamp=(x,y,z,w,color)=>draw(night?'lit':'box',x,y,z,w,.14,.075,color);
+  if(kind==='Microbus'){
+    box(0,.79,0,1.93,1.07,5.22,'#f7f2de');
+    box(0,1.72,-.13,1.87,1.03,4.94,glass);
+    box(0,2.26,-.13,1.94,.15,5.03,'#fffbed');
+    box(0,1.7,2.38,1.78,1,.08,glass,-.17);
+    box(0,.73,2.625,1.12,.37,.06,rubber);
+    box(0,.4,2.63,1.96,.16,.1,steel);
+    box(0,.4,-2.63,1.96,.16,.1,steel);
+    box(0,1.08,-2.626,1.92,.23,.06,paint);
+    box(0,.71,-2.63,.48,.18,.06,'#992c24');
+    for(const side of [-1,1]){
+      for(const z of [-1.72,1.72]) tyre(.91*side,z,.364,.23);
+      for(const z of [-2.54,-1.43,-.3,.94,2.29]) box(.94*side,1.75,z,.065,.94,.095,'#eee8d9');
+      box(.972*side,1.1,0,.04,.24,5.2,paint);
+      box(.974*side,.9,0,.043,.07,5.2,'#e59128');
+      box(.972*side,.77,1,.04,1,.034,rubber);
+      box(1.08*side,1.68,2.19,.35,.07,.08,steel);
+      box(1.22*side,1.69,2.19,.15,.31,.16,rubber);
+      lamp(.76*side,.85,2.62,.35,'#fff5be');
+      lamp(.82*side,.84,-2.62,.22,'#ff4521');
+    }
+    for(const z of [-.3,.94]) box(.98,.8,z,.05,1.08,.04,rubber);
+    box(.995,1.14,-.13,.04,.05,.18,steel);
+    return;
+  }
   if(kind==='Car'){
     box(0,.61,0,1.77,.62,4.1,paint);
     box(0,1.133,-.24,1.56,.54,2.38,glass);

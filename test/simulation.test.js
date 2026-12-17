@@ -21,7 +21,7 @@ test('mapped purpose survives multiple tenants and frontage faces the street',()
 test('actors use finite geometry and left-hand lanes',()=>{
   const draw=(shape,...args)=>assert.ok(args.every(n=>typeof n==='string'||Number.isFinite(n)));
   person(draw,42,1,.9);
-  for(const kind of ['Motorcycle','Scooter','Car']) vehicle(draw,{kind,seed:88,phase:2},true);
+  for(const kind of ['Motorcycle','Scooter','Car','Microbus']) vehicle(draw,{kind,seed:88,phase:2},true);
   assert.ok(lanePosition(road,.5,1,false,terrain).x>0);
 });
 
@@ -63,7 +63,7 @@ test('walk, turn, run, stop and plant feet by distance',()=>{
 
 test('drive with steering, brake to rest, reverse and escape overlaps',()=>{
   const roads=createSpatialIndex([{roads:[{...road,tags:{highway:'primary'}}],water:[],buildings:[]}]);
-  for(const vehicle of ['Motorcycle','Car','Scooter']){
+  for(const vehicle of ['Motorcycle','Car','Scooter','Microbus']){
     const state={x:0,z:0,speed:0,sideSpeed:0,heading:0};
     const step=(forward,steer,brake=false,obstacles=[])=>advanceMovement('Drive',state,
       {vehicle,forward,steer,brake,obstacles},1/60,terrain,roads);
@@ -77,4 +77,16 @@ test('drive with steering, brake to rest, reverse and escape overlaps',()=>{
     for(let i=0;i<30;i++) step(1,0);
     assert.ok(state.speed>0);
   }
+});
+
+import { nextTrack,playlist } from '../src/simulation/music.js';
+test('microbus alternates melodies and schedules finite notes',()=>{
+  for(let old=0;old<3;old++) for(const r of [0,.99]) assert.notEqual(nextTrack(old,()=>r),old);
+  let notes=0;
+  const param={setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}};
+  const node={gain:param,frequency:param,connect(){return node;},start(){notes++;},stop(time){assert.ok(Number.isFinite(time));}};
+  const ctx={currentTime:0,createGain:()=>node,createOscillator:()=>node};
+  const tick=playlist(ctx,node);
+  for(;ctx.currentTime<60;ctx.currentTime+=.08) tick();
+  assert.ok(notes>300 && notes<600);
 });

@@ -156,3 +156,4 @@ main:has(.place-card) .tile-status { top: 5.2rem; bottom: auto; }
 .time-options { display: flex; gap: .2rem; }
 .time-options button { flex: 1; }
 .time-options button[aria-pressed="true"] { background: #274c4b; color: white; }
+.vehicle-choices { max-width: 94vw; flex-wrap: wrap; justify-content: center; width: max-content; }

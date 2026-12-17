@@ -4,7 +4,7 @@ import { frontage, roofType, styleFor } from './architecture.js';
 import { Instances } from './Instances.jsx';
 import { containsPoint } from '../geo/spatial.js';
 
-function Sign({label,position,angle,width}) {
+export function Sign({label,position,angle,width}) {
   const map=useMemo(()=>{
     const canvas=document.createElement('canvas');
     canvas.width=512; canvas.height=80;

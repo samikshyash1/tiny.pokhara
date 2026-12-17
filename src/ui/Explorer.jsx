@@ -1,3 +1,4 @@
+import { playlist } from '../simulation/music.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { searchPlaces } from '../geo/search.js';
 import { condition, presets } from '../weather.js';
@@ -101,6 +102,18 @@ export function Explorer({ running, setRunning, route,directions,vehicle,setVehi
   });
   const [sound, setSound] = useState(false);
   const audio = useRef(null);
+  const music = useRef(null);
+  const [volume,setVolume]=useState(.55);
+  const [muted,setMuted]=useState(false);
+  const onboard=mode==='Drive' && vehicle==='Microbus';
+  useEffect(()=>{
+    if(!sound) return;
+    const {gain,tick}=music.current;
+    gain.gain.setTargetAtTime(onboard && !muted ? volume : 0,audio.current.currentTime,.12);
+    if(!onboard || muted) return;
+    const timer=window.setInterval(tick,80);
+    return ()=>window.clearInterval(timer);
+  },[onboard,sound,muted,volume]);
   const favorite = detail && favorites.some(place => placeKey(place) === placeKey(detail));
 
   useEffect(() => {
@@ -124,6 +137,10 @@ export function Explorer({ running, setRunning, route,directions,vehicle,setVehi
       if (!audio.current) {
         const context = new window.AudioContext();
         audio.current = context;
+        const bus=context.createGain();
+        bus.gain.value=0;
+        bus.connect(context.destination);
+        music.current={gain:bus,tick:playlist(context,bus)};
         const buffer = context.createBuffer(1, context.sampleRate * 4, context.sampleRate);
         const samples = buffer.getChannelData(0);
         let last = 0;
@@ -218,7 +235,7 @@ export function Explorer({ running, setRunning, route,directions,vehicle,setVehi
       </aside>}
       {sceneAvailable && <nav className="mode-bar" aria-label="Traversal mode">
         {vehiclesOpen && <div className="vehicle-choices" role="group" aria-label="Select vehicle">
-          {['Motorcycle','Scooter','Car'].map(type=><button type="button" key={type} aria-pressed={type===vehicle}
+          {['Motorcycle','Scooter','Car','Microbus'].map(type=><button type="button" key={type} aria-pressed={type===vehicle}
             onClick={()=>{ setVehicle(type); setMode('Drive'); showVehicles(false); document.querySelector('canvas[tabindex]')?.focus(); }}>{type}</button>)}
         </div>}
         {modes.map(name => <button type="button" key={name} aria-pressed={name === mode} disabled={traversalReady[name] === false}
@@ -256,6 +273,9 @@ export function Explorer({ running, setRunning, route,directions,vehicle,setVehi
               <button type="button" key={name} aria-pressed={!layers.cycle && hour === value}
                 onClick={() => chooseTime(value)}>{name}</button>)}
           </div>
+          <label>Microbus music<input type="range" min="0" max="1" step=".05" value={volume}
+            onChange={event=>setVolume(Number(event.target.value))}/></label>
+          <button type="button" aria-pressed={muted} onClick={()=>setMuted(!muted)}>Mute microbus</button>
           <button type="button" onClick={reset}>Reset view</button>
           <button type="button" disabled={mode !== 'Explore'} onClick={copyView}>Copy view link</button>
           {sharedUrl && <input type="url" className="share-link" aria-label="View link" readOnly
