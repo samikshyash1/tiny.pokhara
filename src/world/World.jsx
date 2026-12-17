@@ -329,7 +329,7 @@ function Sun({ lighting, terrain, focus, shadows, chunks, buildings, landmarks }
     shadow-normalBias={.85} shadow-bias={-.0002} />;
 }
 
-export function World({ hour,route,obstacles, reportFocus, player, vehicle, terrain, chunks, reset, selected, onSelect, mode, layers, input, night, shareView, cameraCommand, spatial }) {
+export function World({ running, hour,route,obstacles, reportFocus, player, vehicle, terrain, chunks, reset, selected, onSelect, mode, layers, input, night, shareView, cameraCommand, spatial }) {
   const [detailFocus, setDetailFocus] = useState(() => {
     const view = parseView(window.location.hash);
     return view ? project(view.coordinates) : focus;
@@ -427,7 +427,7 @@ export function World({ hour,route,obstacles, reportFocus, player, vehicle, terr
         shadows={shadows} chunks={chunks} buildings={layers.buildings} landmarks={layers.landmarks} />
       {mode === 'Explore'
         ? <Camera terrain={terrain} reset={reset} selected={selected} onFocus={updateFocus} shareView={shareView} cameraCommand={cameraCommand} returning={traversed.current} />
-        : <Traversal obstacles={obstacles} key={mode} player={player} vehicle={vehicle} night={night} mode={mode} terrain={terrain} spatial={spatial} input={input} onFocus={updateFocus} />}
+        : <Traversal running={running} obstacles={obstacles} key={mode} player={player} vehicle={vehicle} night={night} mode={mode} terrain={terrain} spatial={spatial} input={input} onFocus={updateFocus} />}
       <Terrain terrain={terrain} shadows={shadows} pick={pick} />
       {routePoints?.length>1 && <Line points={routePoints} color="#11b8da" lineWidth={4} depthTest={false} renderOrder={10}/>}
       {selection && <mesh position={[selection[0], (selected.focusHeight ?? terrain.heightAt(...selection)) + .7, selection[1]]}

@@ -3,7 +3,7 @@ import { roadSurface, roadWidth } from './features.js';
 import { waterSurfaceAt } from './water.js';
 
 const settings = {
-  Walk: { speed: 1.52, response: 11, radius: .38, clearance: 1.85 },
+  Walk: { speed: 2.25, response: 13, radius: .38, clearance: 1.85 },
   Motorcycle: { speed: 20, response: 3.7, radius:.43, clearance:1.9 },
   Scooter: { speed: 15, response: 3.1, radius:.4, clearance:1.85 },
   Drive: { speed: 23, response: 2.8, radius: .95, clearance: 1.7 },
@@ -48,11 +48,11 @@ export function advanceMovement(mode, state, input, dt, terrain, spatial, covere
   const right = isWalk || isFly ? input.strafe : 0;
   const normalized = forward && right ? Math.SQRT1_2 : 1;
   const desired = (braking ? 0 : forward) * config.speed * normalized
-    * (isWalk && input.boost ? 2.55 : isFly && input.boost ? 1.85 : mode === 'Drive' && forward < 0 ? .4 : 1);
+    * (isWalk && input.boost ? 2.35 : isFly && input.boost ? 1.85 : mode === 'Drive' && forward < 0 ? .4 : 1);
   state.speed += (desired - state.speed) * (braking ? 1 - Math.exp(-9 * dt) : response);
   const steerScale = mode === 'Drive' ? Math.min(1, Math.abs(state.speed) / 2) * Math.sign(state.speed) : 1;
   if (!isWalk) state.heading -= steering * dt * (isFly ? 1.05 : mode==='Drive' && input.vehicle==='Scooter' ? 2.2 : 1.85) * steerScale;
-  state.sideSpeed += (right * config.speed * normalized - state.sideSpeed) * response;
+  state.sideSpeed += (right * config.speed * normalized * (isWalk && input.boost ? 2.35 : 1) - state.sideSpeed) * response;
   if (isFly) {
     state.climb += (input.vertical * 55 - state.climb) * response;
     state.altitude += state.climb * dt;

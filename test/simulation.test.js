@@ -35,3 +35,28 @@ test('vehicle types differ in speed, respect one-way streets and stop for pedest
   assert.equal(drive('Car',Math.PI),0);
   assert.ok(drive('Car',0,[{x:0,z:8,kind:'Walk'}])<8);
 });
+
+import { gait,foot } from '../src/simulation/gait.js';
+
+test('walk, turn, run, stop and plant feet by distance',()=>{
+  const state={x:0,z:0,heading:0,speed:0,sideSpeed:0,phase:0,stride:0};
+  function step(forward,boost=false){
+    const {x,z}=state;
+    advanceMovement('Walk',state,{forward,boost,strafe:0},1/60,terrain,spatial);
+    gait(state,Math.hypot(state.x-x,state.z-z),1/60);
+  }
+  step(0);
+  assert.equal(state.phase,0);
+  for(let i=0;i<60;i++) step(1);
+  assert.ok(state.speed>2 && state.run===0);
+  state.heading=Math.PI/2;
+  for(let i=0;i<60;i++) step(1,true);
+  assert.ok(state.x>4 && state.run>.95);
+  for(let i=0;i<90;i++) step(0);
+  assert.ok(state.stride<.001);
+  for(const run of [0,1]){
+    const a=foot(0,1,1,run),b=foot(.2*Math.PI,1,1,run);
+    assert.equal(a.y,b.y);
+    assert.ok(Math.abs(a.z-b.z-.1*(1.65+1.05*run))<1e-6);
+  }
+});

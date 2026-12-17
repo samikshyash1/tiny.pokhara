@@ -74,7 +74,7 @@ function Search({ places, placesLoading, placesIncomplete, onSelect }) {
   );
 }
 
-export function Explorer({ route,directions,vehicle,setVehicle,places, placesLoading, placesIncomplete, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, hour, chooseTime, traversalReady, sceneAvailable, shareView, cameraCommand }) {
+export function Explorer({ running, setRunning, route,directions,vehicle,setVehicle,places, placesLoading, placesIncomplete, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, hour, chooseTime, traversalReady, sceneAvailable, shareView, cameraCommand }) {
   const [vehiclesOpen,showVehicles]=useState(false);
   useEffect(()=>{
     if(vehiclesOpen) window.dispatchEvent(new window.Event('city-pause'));
@@ -247,6 +247,10 @@ export function Explorer({ route,directions,vehicle,setVehicle,places, placesLoa
         {sceneAvailable && <details onToggle={closeOtherOptions}>
           <summary>View</summary>
           <div className="option-panel">
+          <div className="time-options" role="group" aria-label="Walking pace">
+            {['Walk','Run'].map((pace,i)=><button key={pace} aria-label={pace+' pace'}
+              aria-pressed={running===Boolean(i)} onClick={()=>setRunning(Boolean(i))}>{pace}</button>)}
+          </div>
           <div className="time-options" role="group" aria-label="Time of day">
             {Object.entries(presets).map(([name, value]) =>
               <button type="button" key={name} aria-pressed={!layers.cycle && hour === value}
@@ -268,7 +272,7 @@ export function Explorer({ route,directions,vehicle,setVehicle,places, placesLoa
         </details>}
       </div>
       {mode !== 'Explore' && <>
-        <p className="mode-hint">{mode === 'Walk' ? 'WASD walk · Shift run · V view · Click to look' : mode === 'Fly' ? 'WASD move · Q/E altitude · Shift boost · Click to look' : mode === 'Drive' ? vehicle+' · W/S accelerate or reverse · A/D steer · Space brake' : 'W/S move · A/D steer'}</p>
+        <p className="mode-hint">{mode === 'Walk' ? (running?'WASD run':'WASD walk · Shift run')+' · V view · Click to look' : mode === 'Fly' ? 'WASD move · Q/E altitude · Shift boost · Click to look' : mode === 'Drive' ? vehicle+' · W/S accelerate or reverse · A/D steer · Space brake' : 'W/S move · A/D steer'}</p>
         <div className="movement" aria-label="Touch movement controls">
           <button type="button" aria-label="Steer left" {...hold('KeyA')}>◀</button>
           <button type="button" aria-label="Move forward" {...hold('KeyW')}>▲</button>

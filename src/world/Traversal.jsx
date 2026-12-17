@@ -1,3 +1,4 @@
+import { gait } from '../simulation/gait.js';
 import { Actors } from './Actors.jsx';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef, useState } from 'react';
@@ -33,7 +34,7 @@ function Transport({ mode }) {
   );
 }
 
-export function Traversal({ obstacles,player,vehicle,night,mode, terrain, spatial, onFocus, input }) {
+export function Traversal({ running, obstacles,player,vehicle,night,mode, terrain, spatial, onFocus, input }) {
   const [firstPerson,setFirstPerson]=useState(false);
   const [actors]=useState(()=>[{seed:87291,x:0,y:0,z:0,heading:0,phase:0,stride:0,hidden:true}]);
   const model = useRef(null);
@@ -58,7 +59,7 @@ export function Traversal({ obstacles,player,vehicle,night,mode, terrain, spatia
       pressed.current.add(event.code);
     }
     const keyup = event => pressed.current.delete(event.code);
-    const blur = () => { pressed.current.clear(); input.current.clear(); look.current.pointer = null; };
+    const blur = () => { pressed.current.clear(); input.current.clear(); look.current.pointer = null; look.current.yaw = 0; };
     const mouseLook = mode === 'Walk' || mode === 'Fly';
     function startLook(event) {
       if (!mouseLook || event.button !== 0) return;
@@ -92,6 +93,7 @@ export function Traversal({ obstacles,player,vehicle,night,mode, terrain, spatia
     window.addEventListener('pointerup', endLook);
     window.addEventListener('pointercancel', endLook);
     return () => {
+      blur();
       window.removeEventListener('keydown', keydown);
       window.removeEventListener('keyup', keyup);
       window.removeEventListener('blur', blur);
@@ -122,6 +124,7 @@ export function Traversal({ obstacles,player,vehicle,night,mode, terrain, spatia
     const down = (...codes) => codes.some(code => pressed.current.has(code) || input.current.has(code));
     const lateral = Number(down('KeyD')) - Number(down('KeyA'));
     const arrows = Number(down('ArrowRight')) - Number(down('ArrowLeft'));
+    const {x:oldX,z:oldZ}=state;
     advanceMovement(mode, state, {
       forward: Number(down('KeyW', 'ArrowUp')) - Number(down('KeyS', 'ArrowDown')),
       strafe: mode === 'Walk' || mode === 'Fly' ? lateral : 0,
@@ -129,7 +132,7 @@ export function Traversal({ obstacles,player,vehicle,night,mode, terrain, spatia
       vertical: Number(down('KeyE')) - Number(down('KeyQ')),
       brake: down('Space'),
       vehicle, obstacles:obstacles.current,
-      boost: down('ShiftLeft', 'ShiftRight'),
+      boost: (mode==='Walk' && running) || down('ShiftLeft', 'ShiftRight'),
     }, dt, terrain, spatial, spatial.covered);
     if (mode === 'Walk') state.heading -= arrows * dt * 1.6;
 
@@ -139,10 +142,14 @@ export function Traversal({ obstacles,player,vehicle,night,mode, terrain, spatia
     model.current.position.set(state.x, y + bob, state.z);
     model.current.rotation.set(0, state.heading, mode === 'Sail' ? bob * .5 : 0);
     const avatar=actors[0];
-    avatar.stride+=(Math.min(1,Math.hypot(state.speed,state.sideSpeed)/1.55)-avatar.stride)*(1-Math.exp(-dt*9));
-    avatar.phase+=mode==='Drive'?dt*state.speed/.32:dt*(2+avatar.stride*5+Math.max(0,Math.abs(state.speed)-1.6)*1.5);
+    const travel=Math.hypot(state.x-oldX,state.z-oldZ);
+    if(mode==='Walk') gait(avatar,travel,dt);
+    else avatar.phase+=travel/.32;
+    const facing=mode==='Walk' && travel>.0001 ? Math.atan2(state.x-oldX,state.z-oldZ) : state.heading;
+    const turn=facing-avatar.heading;
+    avatar.heading=mode==='Walk' ? avatar.heading+Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-18*dt)) : state.heading;
     avatar.roll=mode==='Drive' && vehicle!=='Car'?Math.min(1,Math.abs(state.speed)/5)*(lateral+arrows)*.19:0;
-    Object.assign(avatar,{hidden:firstPerson,role:'player',kind:mode==='Drive'?vehicle:'Walk',x:state.x,y,z:state.z,heading:state.heading});
+    Object.assign(avatar,{hidden:firstPerson,role:'player',kind:mode==='Drive'?vehicle:'Walk',x:state.x,y,z:state.z});
     player.current={x:state.x,z:state.z,heading:state.heading};
     if(beams.current){
       beams.current.position.set(state.x+Math.sin(state.heading)*2,y+1,state.z+Math.cos(state.heading)*2);

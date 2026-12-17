@@ -31,7 +31,7 @@ export function Actors({actors,update,night,shadows=false}) {
       const car=actor.kind==='Car';
       draw('round',0,.019,0,car?1.95:.67,.043,car?4.08:actor.kind==='Walk'?.52:1.83,'#393732');
       if(actor.kind!=='Walk') vehicle(draw,actor,night);
-      else person(draw,actor.seed,actor.phase,actor.stride,actor.role);
+      else person(draw,actor.seed,actor.phase,actor.stride,actor.role,actor);
     }
     for(const mesh of Object.values(meshes)) {
       mesh.instanceMatrix.needsUpdate=true;
