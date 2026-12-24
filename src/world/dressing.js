@@ -212,7 +212,7 @@ export function dressing(chunks,focus,terrain,spatial){
 }
 
 // Worn earth, dust and patchy grass between the carriageway and the facades.
-const dust=['#a99e89','#9c8b72','#918a7d','#7f8858'].map(hex=>new Color(hex).toArray());
+const dust=['#b3a892','#a6957c','#9b9486','#858c5f'].map(hex=>new Color(hex).toArray());
 export function verges(segments,focus,terrain,spatial,buildingAt=spatial.buildingAt){
   const positions=[],colors=[];
   // Lake and footprint tests are memoised on coarse grids; neighbouring verges share cells.

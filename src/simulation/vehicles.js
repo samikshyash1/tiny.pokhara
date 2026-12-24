@@ -68,10 +68,9 @@ export function vehicle(emit,actor,night) {
   if(scooter){
     draw('fender',0,r,.674,.15,.66,.66,color,0,0,steer);
     segment(draw,'box',0,r,.674,0,.62,.63,.08,.07,dark,.05);
-    draw('apron',0,.75,.5,.5,.82,.38,color,-.22);
+    draw('apron',0,.75,.49,.5,.82,.5,color,-.22);
     box(0,.43,.02,.36,.07,.66,black);
     draw('pod',0,.6,-.43,.4,.44,.88,color,.06);
-    box(0,.49,-.36,.405,.06,.7,dark);
     draw('saddle',0,.86,-.33,.33,.11,.7,black,.04);
     draw('cowl',0,1.09,.53,.52,.13,.26,color,.1);
     box(0,1.12,.5,.7,.03,.03,dark);
@@ -79,7 +78,7 @@ export function vehicle(emit,actor,night) {
     draw('round',0,.95,.71,.2,.11,.07,chrome,-.3);
     draw('pod',.11,.3,-.6,.1,.18,.42,dark);
     draw('pod',-.13,.36,-.56,.1,.1,.34,'#6b6f71',.1);
-    draw(night?'lit':'round',0,.78,-.86,.16,.07,.06,'#d92d22');
+    draw(night?'lit':'round',0,.68,-.85,.16,.07,.06,'#d92d22');
     if(night) draw('lit',0,.96,.75,.14,.06,.03,'#fff6d8');
     plate(box,0,.62,-.88,.17,-1,'#c4231e');
   }
@@ -93,7 +92,7 @@ export function vehicle(emit,actor,night) {
       for(const z of [.04,-.32]) box(s*.16,.42,z,.11,.025,.035,black);
       draw('pod',s*.1,.72,-.26,.05,.17,.3,color,.15);
     }
-    draw('cowl',0,1.01,.62,.32,.3,.3,color,-.3);
+    draw('cowl',0,1.0,.62,.28,.25,.27,color,-.3);
     draw('round',0,.98,.73,.16,.14,.07,'#e8eef0',-.3);
     box(0,1.1,.48,.68,.03,.03,dark);
     for(const s of [-1,1]){
@@ -106,7 +105,7 @@ export function vehicle(emit,actor,night) {
     box(0,.88,.2,.385,.03,.3,'#e9e4d8');
     draw('round',0,.46,.0,.27,.3,.42,dark);
     draw('round',.1,.43,.0,.1,.2,.24,chrome);
-    for(let i=0;i<4;i++) box(0,.58+i*.04,.2,.24,.016,.2,'#8d9295',.38);
+    for(let i=0;i<4;i++) box(0,.58+i*.04,.2,.24,.016,.2,'#5f6467',.38);
     draw('saddle',0,.88,-.3,.3,.1,.62,black,.09);
     draw('pod',0,.83,-.6,.22,.14,.42,color,.2);
     segment(draw,'round',-.06,.6,.25,-.13,.33,-.05,.06,.06,chrome,.08);

@@ -20,7 +20,7 @@ function fakeAudio(){
   const ctx={sampleRate:800,currentTime:0,state:'running',destination:node(),closed:false,
     createGain:node,createOscillator:node,createBiquadFilter:node,createDelay:node,createStereoPanner:node,createBufferSource:node,
     createBuffer:(channels,length)=>({duration:length/800,getChannelData:()=>new Float32Array(length)}),
-    decodeAudioData:async()=>({duration:1}),close(){ctx.closed=true;return Promise.resolve();}};
+    decodeAudioData:async data=>({duration:1,id:data.byteLength-1}),close(){ctx.closed=true;return Promise.resolve();}};
   return {ctx,starts,voices:()=>starts.filter(s=>s.node.buffer?.duration===1).length};
 }
 function fakeBrowser(clips){
@@ -28,7 +28,8 @@ function fakeBrowser(clips){
   const browser={tick:null,listeners,restore(){globalThis.fetch=saved;delete globalThis.window;}};
   globalThis.window={setInterval(fn){browser.tick=fn;return 1;},clearInterval(){browser.tick=null;},setTimeout(){},clearTimeout(){},
     addEventListener(type,fn){listeners[type]=fn;},removeEventListener(type){delete listeners[type];}};
-  globalThis.fetch=async url=>url.endsWith('index.json')?{json:async()=>({clips})}:{ok:false,arrayBuffer:async()=>new ArrayBuffer(0)};
+  // Each clip's bytes encode its id so decoded buffers can be traced back to the manifest.
+  globalThis.fetch=async url=>url.endsWith('index.json')?{json:async()=>({clips})}:{ok:false,arrayBuffer:async()=>new ArrayBuffer(Number(/(\d+)\.mp3$/.exec(url)?.[1]??0)+1)};
   return browser;
 }
 const settle=()=>new Promise(resolve=>setTimeout(resolve,5));
@@ -75,22 +76,26 @@ test('songs are original sargam phrases whose bars fill their meter',()=>{
   assert.ok(Math.max(...times)>170);
 });
 
-test('street mixer schedules overlapping speech, fades mute, and releases its timer',async()=>{
+test('street mixer keeps one clear conversation, a faint second at most, fades mute, and releases its timer',async()=>{
   const clips=[
     {id:0,file:'0.mp3',kind:'talk',group:0,order:0,voice:'f0'},{id:1,file:'1.mp3',kind:'talk',group:0,order:1,voice:'m1'},
     {id:2,file:'2.mp3',kind:'talk',group:1,order:0,voice:'f2'},{id:3,file:'3.mp3',kind:'talk',group:1,order:1,voice:'m3'},
     {id:4,file:'4.mp3',kind:'vendor',group:2,order:0,voice:'m4'},{id:5,file:'5.mp3',kind:'conductor',cue:'board',group:3,order:0,voice:'c0'}];
-  const browser=fakeBrowser(clips),{ctx,voices}=fakeAudio();
+  const browser=fakeBrowser(clips),{ctx,voices,starts}=fakeAudio();
   try{
     const walkers=Array.from({length:8},(_,i)=>({x:i,z:2,kind:'Walk',role:i?'walking':'vendor'}));
     const mix=mixer(ctx,{current:{x:0,z:0,heading:0}},{current:[...walkers,{x:4,z:5,kind:'Car'}]},()=>.1);
     await settle();
     mix.set(true,defaults,false);
-    for(let t=1;t<20;t++){ctx.currentTime=t;browser.tick();await settle();}
-    assert.ok(voices()>=5);
+    for(let t=1;t<40;t+=.5){ctx.currentTime=t;browser.tick();await settle();}
+    const talk=starts.filter(s=>s.args.length===1 && clips[s.node.buffer?.id]?.kind==='talk').map(s=>s.args[0]);
+    assert.ok(talk.length>=8 && talk.length<=26,talk.join(" "));
+    assert.ok(talk.some(t=>talk.some(u=>u<t && t<u+1)));
+    for(const t of talk) assert.ok(talk.filter(u=>u<=t && t<u+1).length<=2);
+    assert.ok(starts.some(s=>clips[s.node.buffer?.id]?.kind==='vendor'));
     const count=voices();
     mix.set(false,defaults,false);
-    ctx.currentTime=40;
+    ctx.currentTime=60;
     browser.tick();
     assert.equal(voices(),count);
     assert.ok(browser.listeners.lightning);

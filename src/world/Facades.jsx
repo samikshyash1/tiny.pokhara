@@ -12,24 +12,22 @@ const trades=[[/tea/,'चिया पसल'],[/cafe|coffee/,'क्याफ�
   [/travel_agency/,'भ्रमण तथा पदयात्रा'],[/hotel|guest_house|hostel/,'होटल']];
 export const tradeLine=(category,label)=>/[\u0900-\u097f]/.test(label)?undefined:trades.find(([test])=>test.test(category))?.[1];
 
-export function Sign({label,sub,position,angle,width,height=.64}) {
+export function Sign({label,position,angle,width,height=.64}) {
   const map=useMemo(()=>{
     const canvas=document.createElement('canvas');
-    const tall=sub?116:80;
-    canvas.width=512; canvas.height=tall;
+    canvas.width=512; canvas.height=80;
     const ctx=canvas.getContext('2d');
-    ctx.fillStyle='#153e41'; ctx.fillRect(0,0,512,tall);
-    ctx.fillStyle='#ffd592'; ctx.fillRect(0,tall-6,512,6);
+    ctx.fillStyle='#153e41'; ctx.fillRect(0,0,512,80);
+    ctx.fillStyle='#ffd592'; ctx.fillRect(0,74,512,6);
     ctx.fillStyle='#fff6e5'; ctx.textAlign='center'; ctx.font='bold 40px system-ui';
     ctx.fillText(label,256,51,492);
-    if(sub){ctx.fillStyle='#ffd592'; ctx.font='30px system-ui'; ctx.fillText(sub,256,97,492);}
     const texture=new CanvasTexture(canvas);
     texture.colorSpace=SRGBColorSpace;
     return texture;
-  },[label,sub]);
+  },[label]);
   useEffect(()=>()=>map.dispose(),[map]);
   return <mesh position={position} rotation={[0,angle,0]}>
-    <planeGeometry args={[width,sub?height*116/80:height]}/><meshBasicMaterial map={map}/>
+    <planeGeometry args={[width,height]}/><meshBasicMaterial map={map}/>
   </mesh>;
 }
 
@@ -103,7 +101,12 @@ export function Facades({chunks,focus,terrain,spatial,night,shadows}) {
           } else if(hash%3===0) for(let i=0;i<12;i++) box(-u,.12+i*.184,.18,width*.32,.17,.05,'#687b80');
         }
         const sub=label && tradeLine(category+' '+(b.tags?.tourism??''),label);
-        if (label && distance<95) signs.push({label,sub,angle,width,position:at(0,sub?2.99:2.78,.14),distance});
+        if (label && distance<95) signs.push({label,angle,width,position:at(0,2.78,.14),distance});
+        // The Nepali trade line is painted on the awning fascia below the name board.
+        if (sub && distance<70){
+          const board=Math.min(width*.5,1.6);
+          signs.push({label:sub,angle,width:board,height:board/6.4,position:at(0,2.24,.785),distance:distance+.1});
+        }
       } else {
         box(0,1.08,.05,1.15,2.16,.12,style.trim);
         box(.39,1,.13,.08,.22,.1,'#e3bd5f');
@@ -165,7 +168,7 @@ export function Facades({chunks,focus,terrain,spatial,night,shadows}) {
         }
       }
     }
-    return {boxes,tanks,glass,blooms,flags,signs:signs.sort((a,b)=>a.distance-b.distance).slice(0,12)};
+    return {boxes,tanks,glass,blooms,flags,signs:signs.sort((a,b)=>a.distance-b.distance).slice(0,16)};
   },[chunks,focus,terrain,spatial,night]);
   return <>
     <Instances rows={boxes} shadows={shadows}/><Instances rows={tanks} shape="cylinder"/>

@@ -90,7 +90,7 @@ export function wetRoad(material) {
     shader.fragmentShader = `uniform vec3 skyTint;\nuniform float wetness, rainAmount, rainTime;\nvarying vec3 vRainWorld;\n${rippleGlsl}\n`
       + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       float pool = wetness * smoothstep(.76 - .18 * wetness, .84 - .12 * wetness, rainNoise(vRainWorld.xz * .21) * .7 + rainNoise(vRainWorld.xz * .9 + 4.) * .3);
-      diffuseColor.rgb *= mix(vec3(1.), vec3(.56, .59, .64), wetness) * (1. - .3 * pool);
+      diffuseColor.rgb *= mix(vec3(1.), vec3(.7, .72, .76), wetness) * (1. - .25 * pool);
       `).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       roughnessFactor = mix(mix(roughnessFactor, .3, wetness), .05, pool);
       `).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

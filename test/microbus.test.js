@@ -117,3 +117,12 @@ test('vehicle bodywork is closed and outward and every vehicle fits the instance
     for(const [shape,n] of Object.entries(count)) assert.ok(n<=capacity[shape],kind+' '+shape+' '+n);
   }
 });
+test('the boarded shuttle with its cabin and khalasi fits the single-vehicle meshes',()=>{
+  const capacity={box:188,round:72,wheel:8,lit:8,glass:16,ring:1,...limits,...bodyworkLimits};
+  for(const night of [false,true]){
+    const count={};
+    vehicle(shape=>{count[shape]=(count[shape]??0)+1;},{kind:'Microbus',seed:5,phase:0,detailed:true,door:1},night);
+    assert.equal(count.face,1);
+    for(const [shape,n] of Object.entries(count)) assert.ok(n<=capacity[shape],shape+' '+n);
+  }
+});

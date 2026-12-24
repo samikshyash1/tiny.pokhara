@@ -53,12 +53,12 @@ const streakVertex = `
     vec2 dir = span > .001 ? along / span : vec2(0., 1.);
     vec4 c = mix(a, b, position.y);
     float px = width * halfSize.y * projectionMatrix[1][1] / c.w;
-    float drawn = max(px, 1.1);
+    float drawn = max(px, 1.);
     c.xy += vec2(-dir.y, dir.x) * position.x * drawn * .5 / halfSize * c.w;
     gl_Position = c;
     float reach = length(p - eye) / (box.x * .5);
-    vAlpha = min(1., px / drawn) * smoothstep(.6, 1.8, length(p - eye)) * (1. - smoothstep(.55, 1., reach))
-      * (.55 + .45 * fract(seed.w * 41.3));
+    vAlpha = sqrt(min(1., px / drawn)) * smoothstep(.6, 1.8, length(p - eye)) * (1. - smoothstep(.55, 1., reach))
+      * (.55 + .45 * fract(seed.w * 41.3)) * (.5 + .5 * smoothstep(1.5, 7., length(p - eye)));
   }`;
 
 const streakFragment = `
@@ -67,7 +67,7 @@ const streakFragment = `
   varying float vAlpha;
   varying vec2 vCoord;
   void main() {
-    float shape = (1. - vCoord.x * vCoord.x) * smoothstep(0., .2, vCoord.y) * smoothstep(1., .5, vCoord.y);
+    float shape = (1. - vCoord.x * vCoord.x) * smoothstep(0., .2, vCoord.y) * (1. - smoothstep(.5, 1., vCoord.y));
     gl_FragColor = vec4(tint, vAlpha * shape * opacity);
     #include <colorspace_fragment>
   }`;
@@ -92,11 +92,11 @@ const splashVertex = `
     vec3 base = vec3(centre.x + rel.x, ground.x + dot(ground.yz, rel) + .15, centre.z + rel.y);
     vec3 p;
     if (part < .5) {
-      float radius = .025 + .15 * sqrt(life);
+      float radius = .02 + .1 * sqrt(life);
       p = base + vec3(position.x, 0., position.y) * radius;
     } else {
       vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
-      p = base + right * position.x * .07 + vec3(0., (position.y * .5 + .5) * .1, 0.);
+      p = base + right * position.x * .06 + vec3(0., (position.y * .5 + .5) * .085, 0.);
     }
     vCoord = position.xy;
     vLife = life;
@@ -113,18 +113,18 @@ const splashFragment = `
     float alpha;
     if (vPart < .5) {
       float d = length(vCoord);
-      alpha = smoothstep(.6, .88, d) * (1. - smoothstep(.9, 1., d)) * pow(1. - vLife, 1.6);
+      alpha = smoothstep(.7, .9, d) * (1. - smoothstep(.92, 1., d)) * pow(1. - vLife, 2.4) * .7;
     } else {
-      float rise = vLife / .32;
+      float rise = vLife / .28;
       if (rise > 1.) discard;
       vec2 q = vCoord;
       alpha = 0.;
-      for (int i = 0; i < 5; i++) {
-        float side = float(i) / 2. - 1.;
+      for (int i = 0; i < 3; i++) {
+        float side = float(i) - 1.;
         vec2 c = vec2(side * .55 * sqrt(rise), -1. + (1.9 - abs(side) * .9) * sin(rise * 3.1416) );
-        alpha = max(alpha, 1. - smoothstep(.06, .17, distance(q, c)));
+        alpha = max(alpha, 1. - smoothstep(.05, .13, distance(q, c)));
       }
-      alpha *= 1. - rise * .6;
+      alpha *= 1.3 - rise;
     }
     gl_FragColor = vec4(tint, alpha * vFade * opacity);
     #include <colorspace_fragment>
@@ -221,8 +221,8 @@ export function Rain({ weather, light, terrain }) {
     const common = () => ({ tint: { value: state.tint }, amount: { value: 0 }, drop: { value: 0 } });
     return {
       streaks: [streakGeometry(count), shader(streakVertex, streakFragment, { ...common(), opacity: { value: .5 },
-        exposure: { value: .042 }, width: { value: .0055 }, eye: { value: new Vector3() }, box: { value: new Vector3() },
-        travel: { value: state.travel }, wind: { value: state.wind }, halfSize: { value: state.halfSize } })],
+        exposure: { value: .055 }, width: { value: .008 }, eye: { value: new Vector3() }, box: { value: new Vector3() },
+        travel: { value: state.travel }, wind: { value: state.wind }, halfSize: { value: state.halfSize } }, { side: DoubleSide })],
       splashes: [splashGeometry(Math.round(count / 16)), shader(splashVertex, splashFragment, { ...common(),
         opacity: { value: .55 }, time: { value: 0 }, area: { value: 22 }, centre: { value: state.centre },
         ground: { value: new Vector3() } }, { polygonOffset: true, polygonOffsetFactor: -2, side: DoubleSide })],
@@ -256,8 +256,8 @@ export function Rain({ weather, light, terrain }) {
     u.drop.value = state.drop;
     u.eye.value.copy(camera.position);
     u.box.value.set(38, 24, 38).multiplyScalar(scale);
-    u.width.value = .0055 * Math.sqrt(scale);
-    u.opacity.value = (.28 + .3 * rain) * (1 - .55 * Math.min(1, altitude / 2500));
+    u.width.value = .008 * Math.sqrt(scale);
+    u.opacity.value = (.5 + .35 * rain) * (1 - .55 * Math.min(1, altitude / 2500));
 
     const s = parts.splashes[1].uniforms;
     splashes.current.visible = altitude < 60;
@@ -296,7 +296,7 @@ export function Weather({ hour, light, terrain, roads, water, hemisphere, sun, a
   const weather = useMemo(() => ({ rain: 0, flash: 0, wetness: 0, bolt: {} }), []);
   const fog = useRef(null), background = useRef(null);
   useFrame(({ camera, clock }, delta) => {
-    const dt = Math.min(delta, .1), rain = sky.rain;
+    const dt = Math.min(delta, .5), rain = sky.rain;
     weather.rain = rain;
     blendLighting(live, light, storm, Math.min(1, rain * 1.15));
     const strike = lightning(weather.bolt, rain, dt);

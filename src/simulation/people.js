@@ -171,11 +171,11 @@ export function person(draw,seed,phase,stride,role='walker',options={},close=Boo
       // Front pleats, then the pallu across the chest and over the left shoulder.
       for(const x of [-.04,0,.04]) box('box',x,.72,.17+(seated?.25:0),.012,.42,.012,shade(wrap));
       // The pallu covers the chest from the left shoulder down to the right hip.
-      box('figure',0,1.115,.004,.432,.47,.262,wrap);
-      segment(box,'box',-.19,1.37,.075,.2,.93,.14,.022,.012,gold,.02);
-      segment(box,'box',-.17,1.43,-.01,-.19,1.35,.08,.11,.03,wrap,.04);
-      box('box',-.15,1.08,-.14,.19,.72,.04,wrap,0,.05);
-      box('box',-.15,.73,-.14,.2,.03,.045,gold,0,.05);
+      // Tilted so the drape rises to the left shoulder and leaves the right side of the blouse.
+      box('figure',.03,1.1,.008,.44,.52,.268,wrap,0,.38);
+      segment(box,'box',.17,1.4,.1,-.2,.97,.13,.024,.012,gold,.02);
+      box('box',.15,1.08,-.14,.19,.72,.04,wrap,0,-.05);
+      box('box',.15,.73,-.14,.2,.03,.045,gold,0,-.05);
     }else{
       // Patuka sash wound at the waist with its ends falling at the front.
       box('round',0,1.0,-.004,.37,.09,.246,gunyu?'#d9b24a':'#efe4cc');
@@ -230,7 +230,7 @@ export function person(draw,seed,phase,stride,role='walker',options={},close=Boo
   if(role==='vendor') box('box',0,1.03,.124,.28,.55,.035,'#3c624e');
   // Most people open a chhata once a shower sets in; it unfolds as the rain grows.
   const open=Math.min(1,(sky.rain-.18)*4);
-  const brolly=open>0 && !seated && !porter && !['vendor','photo','shopping'].includes(role) && (role==='player'||seed%4!==0);
+  const brolly=open>0 && options.umbrella!==false && !seated && !porter && !['vendor','photo','shopping'].includes(role) && (role==='player'||seed%4!==0);
   for(const side of [-1,1]) {
     const ankle=seated?{z:.49,y:.08}:foot(phase,side,stride,run);
     const az=ankle.z+side*.078*rest,ay=ankle.y;

@@ -76,7 +76,7 @@ function Search({ places, placesLoading, placesIncomplete, onSelect }) {
   );
 }
 
-export function Explorer({ ride, editCharacter, outfit, setOutfit, listener, obstacles, running, setRunning, route,directions,vehicle,setVehicle,places, placesLoading, placesIncomplete, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, hour, chooseTime, traversalReady, sceneAvailable, shareView, cameraCommand }) {
+export function Explorer({ here, rain, ride, editCharacter, outfit, setOutfit, listener, obstacles, running, setRunning, route,directions,vehicle,setVehicle,places, placesLoading, placesIncomplete, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, hour, chooseTime, traversalReady, sceneAvailable, shareView, cameraCommand }) {
   const [vehiclesOpen,showVehicles]=useState(false);
   useEffect(()=>{
     if(vehiclesOpen) window.dispatchEvent(new window.Event('city-pause'));
@@ -258,6 +258,8 @@ export function Explorer({ ride, editCharacter, outfit, setOutfit, listener, obs
         <button type="button" aria-label="Reset camera" onClick={reset}>↺</button>
       </nav>}
       <div className="world-options">
+        {here && <span className="here" title="Current street"><svg viewBox="0 0 16 20" aria-hidden="true"><path d="M8 19s6-6.2 6-11A6 6 0 0 0 2 8c0 4.8 6 11 6 11Z"/><circle cx="8" cy="8" r="2.2"/></svg>{here}</span>}
+        {rain>0 && <span className="here" title="Shower">{rain>.6?'Heavy rain · झरी':'Light rain · सिमसिमे पानी'}</span>}
         {weather && <a className="weather" href="https://open-meteo.com/" title={`Live weather · Open-Meteo · ${weather.time} Nepal time`}>
           {Math.round(weather.temperature_2m)}°C · {condition(weather.weather_code)}
         </a>}
@@ -316,7 +318,10 @@ export function Explorer({ ride, editCharacter, outfit, setOutfit, listener, obs
         </details>}
       </div>
       {mode !== 'Explore' && !ride?.locked && <>
-        <p className="mode-hint">{mode === 'Walk' ? (running?'WASD run':'WASD walk · Shift run')+' · V view · Click to look' : mode === 'Fly' ? 'WASD move · Q/E altitude · Shift boost · Click to look' : mode === 'Drive' ? vehicle+' · W/S accelerate or reverse · A/D steer · Space brake · H horn' : 'W/S move · A/D steer'}</p>
+        {mode==='Walk' ? <p className="mode-hint keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> {running?'Run':'Walk'}</span>
+          <span><kbd>Shift</kbd> Run</span><span><kbd>V</kbd> First person</span><span><kbd>Click</kbd> Look</span>
+          <span><kbd>F</kbd> Board bus</span><span><kbd>Esc</kbd> Menu</span></p> :
+        <p className="mode-hint">{mode === 'Walk' ? '' : mode === 'Fly' ? 'WASD move · Q/E altitude · Shift boost · Click to look' : mode === 'Drive' ? vehicle+' · W/S accelerate or reverse · A/D steer · Space brake · H horn' : 'W/S move · A/D steer'}</p>}
         <div className="movement" aria-label="Touch movement controls">
           <button type="button" aria-label="Steer left" {...hold('KeyA')}>◀</button>
           <button type="button" aria-label="Move forward" {...hold('KeyW')}>▲</button>

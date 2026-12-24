@@ -35,7 +35,7 @@ export function atmosphere(ctx,channels){
     const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
     const t=ctx.currentTime+delay;
     source.buffer=noise;
-    filter.type='bandpass';
+    filter.type='lowpass';
     filter.frequency.setValueAtTime(center,t);
     filter.frequency.exponentialRampToValueAtTime(center*.57,t+length);
     gain.gain.setValueAtTime(0,t);
@@ -44,29 +44,20 @@ export function atmosphere(ctx,channels){
     source.connect(filter).connect(gain).connect(out);
     source.start(t,Math.random()*(3-length),length);
   }
-  let gust=0,wave=0,market=0;
-  return (ear,count)=>{
+  // Only a soft, low lap of water near the shore; no broadband wind or market hiss.
+  let wave=0;
+  return ear=>{
     const t=ctx.currentTime;
-    if(t>=gust){
-      gust=t+1.7+Math.random();
-      wash(channels.Environment,290+Math.random()*210,2.98,.095);
-      if(ear.green) wash(channels.Environment,3200,1.55,.041,.5);
-    }
     if(ear.lake && t>=wave){
-      wave=t+.78+Math.random()*.92;
-      wash(channels.Environment,790,1.81,.143);
-      wash(channels.Environment,2700,.87,.043,.17);
-      if(ear.kind==='Sail') wash(channels.Environment,1570,.57,.13,.39);
-    }
-    if(count>3 && t>=market){
-      market=t+1.15+Math.random();
-      for(let i=0;i<3;i++) wash(channels.Crowd,400+i*225,1.96,Math.min(count,12)*.005,i*.24);
+      wave=t+2.1+Math.random()*1.6;
+      wash(channels.Environment,420+Math.random()*120,2.4,.05);
+      if(ear.kind==='Sail') wash(channels.Environment,700,1.2,.04,.5);
     }
   };
 }
 
-// A shower: continuous hiss and patter scaled by intensity, plus individual drops, drips and
-// gutter trickles. Inside the microbus the street wash is muffled and the metal roof drums.
+// A shower: a soft patter bed with only a little hiss, plus individual drops, drips and gutter
+// trickles, kept below nearby voices. Inside the microbus the street is muffled and the roof drums softly.
 export function rainfall(ctx,out,random=Math.random){
   const noise=whiteNoise(ctx,4.1);
   const bed=ctx.createGain(),shell=ctx.createBiquadFilter(),roof=ctx.createGain(),lake=ctx.createGain();
@@ -112,29 +103,29 @@ export function rainfall(ctx,out,random=Math.random){
     update(rain,{inside=false,water=false}={}){
       const now=ctx.currentTime,level=Math.max(0,Math.min(1,rain||0));
       if(level>0) dry=now;
-      if(level>0 && !loops.length) loops=[loop(bed,'highpass',2600,.5,.97,.13),loop(bed,'bandpass',1150,.6,1.04,.09),
-        loop(lake,'bandpass',4300,.5,.9,.1),loop(roof,'lowpass',380,.7,.8,.5)];
+      if(level>0 && !loops.length) loops=[loop(bed,'bandpass',3200,.6,.97,.025),loop(bed,'bandpass',900,.8,1.04,.12),
+        loop(lake,'bandpass',2400,.7,.9,.03),loop(roof,'lowpass',320,.7,.8,.22)];
       else if(!level && loops.length && now-dry>9){
         for(const source of loops) source.stop();
         loops=[];
       }
-      bed.gain.setTargetAtTime(level**.8,now,1.1);
+      bed.gain.setTargetAtTime(1.1*level**.9,now,1.1);
       shell.frequency.setTargetAtTime(inside?850:12000,now,.25);
-      roof.gain.setTargetAtTime(inside?level*.55:0,now,.6);
+      roof.gain.setTargetAtTime(inside?level*.35:0,now,.6);
       lake.gain.setTargetAtTime(water && !inside?.8:0,now,1.5);
       if(level<.02) return;
-      // Drops landing nearby: short, bright bands of noise, denser in a downpour.
-      for(let i=Math.min(5,Math.floor(level*4.5+random()));i>0;i--)
-        burst(now+random()*.09,sides[Math.floor(random()*3)],2200+random()*4300,3+random()*5,.012+random()*.02,(.04+random()*.06)*level);
-      if(random()<level*.13){
+      // Drops landing nearby: short, soft taps of noise, denser in a downpour.
+      for(let i=Math.min(3,Math.floor(level*3+random()));i>0;i--)
+        burst(now+random()*.09,sides[Math.floor(random()*3)],1500+random()*2500,4+random()*4,.012+random()*.018,(.018+random()*.025)*level);
+      if(random()<level*.18){
         const f=1050+random()*950;
-        note(ctx,sides[Math.floor(random()*3)],now+random()*.09,f,.075,.028*level,'sine',f*.62);
+        note(ctx,sides[Math.floor(random()*3)],now+random()*.09,f,.075,.026*level,'sine',f*.62);
       }
-      if(random()<level*.05) burst(now,sides[Math.floor(random()*3)],520+random()*300,1.4,.35+random()*.4,.045*level);
-      if(inside) for(let i=Math.min(6,Math.floor(level*6+random()));i>0;i--){
+      if(random()<level*.04) burst(now,sides[Math.floor(random()*3)],520+random()*300,1.4,.35+random()*.4,.025*level);
+      if(inside) for(let i=Math.min(4,Math.floor(level*4+random()));i>0;i--){
         const t=now+random()*.09;
-        burst(t,roof,260+random()*380,2.2,.05,.16*level);
-        if(random()<.4) note(ctx,roof,t,150+random()*90,.07,.05*level,'triangle',110);
+        burst(t,roof,240+random()*300,2.2,.05,.06*level);
+        if(random()<.3) note(ctx,roof,t,150+random()*90,.07,.022*level,'triangle',110);
       }
     },
     stop(){
@@ -148,31 +139,34 @@ export function rainfall(ctx,out,random=Math.random){
 export function thunder(ctx,out,delay,{inside=false,random=Math.random,rumble,crack=rumble}={}){
   const t=ctx.currentTime+Math.max(0,delay),near=Math.max(0,Math.min(1,1-(delay-.3)/5.7));
   const muffle=inside?.6:1;
-  if(delay<2.2){
+  if(delay<1.2){
     const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
     source.buffer=crack;
     filter.type='highpass';
     filter.frequency.value=inside?500:1300;
     gain.gain.setValueAtTime(0,t);
-    gain.gain.linearRampToValueAtTime(.9*near*muffle,t+.008);
-    gain.gain.exponentialRampToValueAtTime(.05*near,t+.12);
-    gain.gain.setValueAtTime(.3*near*muffle,t+.13);
+    gain.gain.linearRampToValueAtTime(.32*near*muffle,t+.008);
+    gain.gain.exponentialRampToValueAtTime(.02*near,t+.12);
+    gain.gain.setValueAtTime(.1*near*muffle,t+.13);
     gain.gain.exponentialRampToValueAtTime(.0001,t+.55);
     source.playbackRate.value=.8;
     source.connect(filter).connect(gain).connect(out);
     source.start(t,random()*3,.6);
   }
-  const length=3+random()*5,peak=(.35+.45*near)*muffle;
-  const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
+  const length=3+random()*5,peak=(.14+.18*near)*muffle;
+  const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),floor=ctx.createBiquadFilter(),gain=ctx.createGain();
   source.buffer=rumble;
-  source.playbackRate.value=.65+random()*.3;
+  source.playbackRate.value=.7+random()*.25;
   filter.type='lowpass';
-  filter.frequency.value=(inside?110:160)+near*420;
+  filter.frequency.value=(inside?150:200)+near*300;
+  // Cut the sub-bass so small speakers roll rather than boom.
+  floor.type='highpass';
+  floor.frequency.value=65;
   gain.gain.setValueAtTime(0,t);
-  gain.gain.linearRampToValueAtTime(peak*.7,t+.12+(1-near)*.6);
+  gain.gain.linearRampToValueAtTime(peak*.7,t+.35+(1-near)*.6);
   for(let k=1;k<9;k++) gain.gain.linearRampToValueAtTime(peak*(.25+random()*.75)*(1-k/11),t+length*k/9);
   gain.gain.linearRampToValueAtTime(0,t+length);
-  source.connect(filter).connect(gain).connect(out);
+  source.connect(floor).connect(filter).connect(gain).connect(out);
   source.start(t,random()*2,length+.05);
   return t;
 }

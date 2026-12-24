@@ -102,7 +102,7 @@ const nose=[
   [2.6,.43,1.11,.96,.9,6],[2.66,.45,.98,.93,.86,5],[2.69,.5,.82,.86,.78,4],
 ];
 
-// Commuter bike fuel tank, saddle and a scooter's leg shield and rear cowl.
+// Commuter bike fuel tank, saddle, headlamp cowl and a scooter's leg shield.
 const tank=loft([
   [-.5,-.5,.05,.28,.18,3],[-.38,-.5,.3,.4,.3,3],[-.1,-.45,.45,.5,.42,3],
   [.2,-.32,.5,.5,.42,3],[.42,-.12,.46,.42,.34,3],[.5,.05,.38,.3,.24,3],

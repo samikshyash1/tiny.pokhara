@@ -1,3 +1,4 @@
+import { person } from './people.js';
 // Local +Z points forwards, +X is the left (boarding) side. All units in metres.
 export const cabin={doorZ:.63,seatX:.55,seatZ:-.83,floor:.46,eye:1.82,halfWidth:.99};
 // Toyota HiAce high-roof commuter in a white and green Lakeside livery.
@@ -6,14 +7,14 @@ export function microbus(draw,actor,night,tyre,lamp){
   const white='#eeede6',green='#2f8a57',frame='#263a39',chrome='#bac7be',black='#1a1c1d';
   const box=(...args)=>draw('box',...args);
   const pane=(x,y,z,w,h,d,pitch=0)=>draw('glass',x,y,z,w,h,d,'#bbe4e7',pitch);
-  const cushion='#365161',fabric='#65888a',rake=-.36;
+  const cushion='#5c1d27',fabric='#8a2e3a',rake=-.36;
   const seat=(x,z)=>{
     box(x,.68,z,.54,.37,.46,frame);
     box(x,.92,z,.55,.13,.51,fabric);
     box(x,1.27,z-.226,.56,.71,.119,cushion,-.084);
     if(detailed){
       box(x,1.27,z-.153,.49,.58,.075,fabric,-.084);
-      draw('round',x,1.68,z-.252,.39,.22,.165,cushion);
+      draw('round',x,1.68,z-.252,.39,.22,.165,'#ece4d2');
       box(x,1.52,z-.303,.32,.042,.042,chrome);
     }
   };
@@ -86,6 +87,26 @@ export function microbus(draw,actor,night,tyre,lamp){
     draw(night?'lit':'box',0,2.266,z,.335,.039,.165,'#fff2ce');
     for(const x of [-.623,.623]) box(x,2.258,z,.176,.034,.182,frame);
   }
+  // Cabin touches of a Pokhara microbus: prayer flags along the windscreen,
+  // a Ganesh picture and marigold garland, dash fur, gathered curtains.
+  box(0,2.235,2.04,1.7,.008,.008,'#d9d2c0');
+  for(let i=0;i<10;i++) box(-.81+i*.18,2.17,2.04,.15,.12,.006,['#2f63c4','#f4f1e8','#c8322b','#2c9a4b','#f6c431'][i%5],.06*Math.sin(i*1.7));
+  box(0,1.43,2.33,.17,.19,.02,'#d8a441',-.3);
+  box(0,1.43,2.32,.12,.14,.006,'#e2672c',-.3);
+  draw('round',0,1.348,2.3,1.3,.045,.24,'#7a2430');
+  for(let i=0;i<7;i++){
+    const t=i/3-1;
+    draw('round',t*.13,1.86+.12*t*t,2.075,.045,.045,.045,i%2?'#f6a21a':'#f2c12e');
+  }
+  box(0,.468,-.25,.86,.012,3.6,'#2b2d2e');
+  for(const s of [-1,1]){
+    box(.925*s,2.235,-1.1,.012,.012,3.4,chrome);
+    for(const z of [-2.47,-1.2,-.02]) box(.915*s,1.86,z,.05,.78,.11,'#7c2433');
+  }
+  // The khalasi stands at the doorway, facing the passengers.
+  const turn=Math.PI-.5,c=Math.cos(turn),sn=Math.sin(turn);
+  person((shape,x,y,z,w,h,d,color,pitch=0,roll=0,yaw=0)=>draw(shape,.6+x*c+z*sn,.46+y,1.02-x*sn+z*c,w,h,d,color,pitch,roll,yaw+turn),
+    49,0,0,'walker',{outfit:'Shirt & jeans',umbrella:false,breath:(actor.phase??0)*.05},true);
 }
 // Nepali number plates: black with white script for public transport, red for private.
 export function plate(box,x,y,z,w,side,color='#121314',lines=2){

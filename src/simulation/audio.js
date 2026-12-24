@@ -1,7 +1,7 @@
 import { atmosphere,rainfall,shuffleBag,thunder,whiteNoise } from './ambience.js';
 import { note,playlist } from './music.js';
 
-export const defaults={Footsteps:.36,Crowd:.5,Engines:.38,Horns:.35,Microbus:.55,Environment:.35,Rain:.5};
+export const defaults={Footsteps:.22,Crowd:.6,Engines:.28,Horns:.2,Microbus:.55,Environment:.2,Rain:.3};
 const clamp=(value,low,high)=>Math.max(low,Math.min(high,value));
 
 export function bearing(listener,source){
@@ -13,7 +13,7 @@ export function bearing(listener,source){
 export function horn(ctx,out,kind,random=Math.random){
   const base=({Motorcycle:510,Scooter:580,Microbus:305,Bus:230}[kind]??390)*(1+random()*.09);
   const duration=random()<.68?.23:.65;
-  for(const ratio of [1,1.24]) note(ctx,out,ctx.currentTime,base*ratio,duration,.13,'sawtooth');
+  for(const ratio of [1,1.24]) note(ctx,out,ctx.currentTime,base*ratio,duration,.09,'sawtooth');
   return ctx.currentTime+4+random()*7;
 }
 
@@ -104,7 +104,16 @@ function radioTrack(ctx,out,signal){
 export function mixer(ctx,listener,actors,random=Math.random){
   const master=ctx.createGain();
   master.gain.value=0;
-  master.connect(ctx.destination);
+  // A gentle compressor keeps thunder, horns and close voices from peaking harshly.
+  const limiter=ctx.createDynamicsCompressor?.();
+  if(limiter){
+    limiter.threshold.value=-16;
+    limiter.knee.value=14;
+    limiter.ratio.value=3;
+    limiter.attack.value=.012;
+    limiter.release.value=.3;
+    master.connect(limiter).connect(ctx.destination);
+  } else master.connect(ctx.destination);
   const channels={};
   for(const name of Object.keys(defaults)){
     channels[name]=ctx.createGain();
@@ -140,7 +149,7 @@ export function mixer(ctx,listener,actors,random=Math.random){
   function speak(lines,place){
     const tone=ctx.createBiquadFilter(),gain=ctx.createGain(),spots={};
     tone.type='lowpass';
-    tone.frequency.value=place.cabin?5200:9000;
+    tone.frequency.value=place.cabin?5200:16000;
     gain.gain.value=0;
     tone.connect(gain).connect(channels.Crowd);
     let time=ctx.currentTime+.05;
@@ -154,8 +163,8 @@ export function mixer(ctx,listener,actors,random=Math.random){
       source.buffer=line.buffer;
       source.connect(spots[line.voice].pan);
       source.start(time);
-      // Replies sometimes overlap the end of a line, as they do in a real street.
-      time+=line.buffer.duration+(random()<.2?-.12:.18+random()*.45);
+      // Natural turn-taking: a short breath between lines, now and then a quick reply.
+      time+=line.buffer.duration+(random()<.15?.05:.3+random()*.45);
     }
     const talk={...place,tone,gain,spots:Object.values(spots),end:time};
     talking.push(talk);
@@ -167,8 +176,9 @@ export function mixer(ctx,listener,actors,random=Math.random){
     if(!ear || talk.cabin) return;
     const {distance,pan}=bearing(ear,source),far=distance+(talk.far??0);
     const set=(param,value)=>instant ? param.setValueAtTime(value,now) : param.setTargetAtTime(value,now,.2);
-    set(talk.gain.gain,(talk.level??1)/(1+far*.13));
-    set(talk.tone.frequency,clamp(9500/(1+far*.085),650,9500)*(riding?.3:1));
+    // Clear and nearly unfiltered within about 12 m, then a gentle falloff and muffling.
+    set(talk.gain.gain,(talk.level??1)/(1+Math.max(0,far-3)*.07));
+    set(talk.tone.frequency,clamp(16000/(1+Math.max(0,far-12)*.12),1100,16000)*(riding?.25:1));
     for(const spot of talk.spots) set(spot.pan.pan,clamp(pan*(1-1/(2+far))+spot.offset/(1+far*.1),-1,1));
   }
   function cabin(talk){
@@ -179,21 +189,22 @@ export function mixer(ctx,listener,actors,random=Math.random){
     const buffer=bank.talk[Math.floor(random()*bank.talk.length)];
     if(!buffer) return;
     const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),pan=ctx.createStereoPanner(),gain=ctx.createGain();
-    const length=Math.min(buffer.duration,1.4+random()*1.6),offset=random()*Math.max(0,buffer.duration-length);
+    const length=Math.min(buffer.duration,1.6+random()*1.4),offset=random()*Math.max(0,buffer.duration-length);
+    const level=.12*Math.min(1,(count-7)/8);
     source.buffer=buffer;
-    source.playbackRate.value=.92+random()*.14;
+    source.playbackRate.value=.94+random()*.1;
     filter.type='lowpass';
-    filter.frequency.value=520+random()*380;
-    pan.pan.value=random()*1.6-.8;
+    filter.frequency.value=450+random()*250;
+    pan.pan.value=random()*1.4-.7;
     gain.gain.setValueAtTime(0,now);
-    gain.gain.linearRampToValueAtTime(.42*Math.min(1,(count-4)/8),now+.25);
-    gain.gain.setValueAtTime(.42*Math.min(1,(count-4)/8),now+length-.3);
+    gain.gain.linearRampToValueAtTime(level,now+.6);
+    gain.gain.setValueAtTime(level,now+Math.max(.6,length-.6));
     gain.gain.linearRampToValueAtTime(0,now+length);
     source.connect(filter).connect(pan).connect(gain).connect(channels.Crowd);
     source.start(now,offset,length);
   }
 
-  let nextStep=0,nextVoice=1,nextHorn=5,nextManual=0,nextShop=2,nextBird=0,nextMurmur=0,nextCabin=0;
+  let nextStep=0,nextVoice=1,nextFar=0,nextHorn=5,nextManual=0,nextShop=2,nextBird=0,nextMurmur=0,nextCabin=0;
   let enabled=false,onboard=false,riding=false,wasRiding=false,wet=0,remark=false,cue=null,lastState,requested=false;
   function cabinCue(key,now){cue={key,until:now+4};}
   function tick(){
@@ -206,9 +217,9 @@ export function mixer(ctx,listener,actors,random=Math.random){
     const shower=clamp(ear?.rain??0,0,1);
     rain.update(shower,{inside:riding,water:ear?.lake});
     if(now>=nextBird && shower<.3){
-      nextBird=now+4+random()*10;
-      const f=1550+random()*960;
-      for(let i=0;i<3;i++) note(ctx,channels.Environment,now+i*.19,f,.16,.024,'sine',f*(1.1+random()*.36));
+      nextBird=now+9+random()*14;
+      const f=1650+random()*800;
+      for(let i=0;i<2;i++) note(ctx,channels.Environment,now+i*.22,f,.15,.014,'sine',f*(1.1+random()*.3));
     }
     for(let i=talking.length-1;i>=0;i--){
       if(talking[i].end<now) talking.splice(i,1); else follow(talking[i],now);
@@ -216,8 +227,8 @@ export function mixer(ctx,listener,actors,random=Math.random){
     if(!ear) return;
     if(!riding && ear.kind==='Walk' && Math.abs(ear.speed)>.27 && now>=nextStep){
       nextStep=now+(Math.abs(ear.speed)>3?.258:.4);
-      note(ctx,channels.Footsteps,now,117+random()*28,.096,.125,'triangle',44);
-      if(shower>.2) note(ctx,channels.Footsteps,now+.02,900+random()*500,.06,.03*shower,'sine',400);
+      note(ctx,channels.Footsteps,now,110+random()*24,.09,.08,'triangle',44);
+      if(shower>.2) note(ctx,channels.Footsteps,now+.02,900+random()*500,.05,.015*shower,'sine',400);
     }
     let shop,car,count=0,carRange=42;
     const near=[];
@@ -229,8 +240,8 @@ export function mixer(ctx,listener,actors,random=Math.random){
         if(d<20 && ['vendor','shopping','tea'].includes(actor.role) && (!shop || actor.role==='vendor')) shop=actor;
       } else if(d<carRange){car=actor;carRange=d;}
     }
-    ambience(ear,count);
-    if(car && now>=nextHorn) nextHorn=horn(ctx,pan('Horns',car),car.kind);
+    ambience(ear);
+    if(car && now>=nextHorn) nextHorn=horn(ctx,pan('Horns',car),car.kind)+6+random()*10;
     // A fresh shower starts people talking about it; heavy rain sends them under the eaves.
     if(shower>.2 && wet<=.2){nextVoice=Math.min(nextVoice,now+1.2);remark=true;}
     const rainy=shower>.2 && (remark || random()<.35*shower);
@@ -255,29 +266,37 @@ export function mixer(ctx,listener,actors,random=Math.random){
         if(lines){speak(lines,{cabin});cue=null;}
         else if(now>cue.until) cue=null;
       }
-    } else if(near.length && now>=nextVoice){
-      // Up to three exchanges at once, some from people a little beyond the visible crowd.
-      const busy=talking.filter(talk=>!talk.cabin);
-      if(busy.length<Math.min(shower>.55?1:3,1+Math.floor(count/4))){
-        const free=near.filter(actor=>!busy.some(talk=>talk.actor===actor));
-        const actor=free[Math.floor(random()*free.length)];
-        const lines=actor && bank.take(rainy?'rain':'talk');
-        if(lines){speak(lines,{actor,far:random()<.35?8+random()*22:0});remark&&=!rainy;}
+    } else if(near.length){
+      // One clear conversation nearby; in a crowd, occasionally a second, faint and further off.
+      const busy=talking.filter(talk=>talk.street);
+      const free=near.filter(actor=>!busy.some(talk=>talk.actor===actor))
+        .sort((a,b)=>Math.hypot(a.x-ear.x,a.z-ear.z)-Math.hypot(b.x-ear.x,b.z-ear.z));
+      if(!busy.length && now>=nextVoice){
+        const lines=bank.take(rainy?'rain':'talk');
+        if(lines){
+          const end=speak(lines,{actor:free[Math.floor(random()*Math.min(3,free.length))],street:true});
+          remark&&=!rainy;
+          nextVoice=end+(4+random()*5)*(1+shower*.8);
+          nextFar=now+1+random()*3;
+        }
+      } else if(busy.length===1 && free.length && count>=6 && shower<.55 && now>=nextFar){
+        nextFar=now+9+random()*9;
+        const lines=random()<.35 && bank.take('talk');
+        if(lines) speak(lines,{actor:free.at(-1),street:true,far:16+random()*12,level:.6});
       }
-      nextVoice=now+(1.2+random()*3.5)*(1+shower*2.5);
     }
     if(!riding && shop && now>=nextShop && shower<.6){
       const lines=bank.take('vendor');
-      if(lines) speak(lines,{actor:shop,level:1.15});
+      if(lines) speak(lines,{actor:shop,level:.85});
       else if(random()<.4){
         const out=pan('Environment',shop);
         note(ctx,out,now,2210,.16,.084);
         note(ctx,out,now+.132,1660,.207,.056);
       }
-      nextShop=now+5+random()*9;
+      nextShop=now+15+random()*20;
     }
-    if(!riding && count>=5 && now>=nextMurmur){
-      nextMurmur=now+.7+random()*1.3;
+    if(!riding && count>=8 && now>=nextMurmur){
+      nextMurmur=now+1.6+random()*1.6;
       if(random()>shower*.7) murmur(count,now);
     }
     const engine=['Car','Microbus','Scooter','Motorcycle','Fly'].includes(ear.kind)?ear:car;
