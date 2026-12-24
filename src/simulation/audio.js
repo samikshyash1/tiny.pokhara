@@ -1,5 +1,7 @@
 import { atmosphere,rainfall,shuffleBag,thunder,whiteNoise } from './ambience.js';
 import { note,playlist } from './music.js';
+import { creak,distanceTone,doorRoll,doorThunk,drivetrain,engineLoop,engineTone,footstep,hornPlan,
+  engines,rattle,renderRate,roadNoise,shot,slap,splash,stepInterval,toBuffer,vehicles } from './foley.js';
 
 export const defaults={Footsteps:.22,Crowd:.6,Engines:.28,Horns:.2,Microbus:.55,Environment:.2,Rain:.3};
 const clamp=(value,low,high)=>Math.max(low,Math.min(high,value));
@@ -10,11 +12,125 @@ export function bearing(listener,source){
   return {distance,pan:(-dx*Math.cos(listener.heading)+dz*Math.sin(listener.heading))/Math.max(1,distance)};
 }
 
-export function horn(ctx,out,kind,random=Math.random){
-  const base=({Motorcycle:510,Scooter:580,Microbus:305,Bus:230}[kind]??390)*(1+random()*.09);
-  const duration=random()<.68?.23:.65;
-  for(const ratio of [1,1.24]) note(ctx,out,ctx.currentTime,base*ratio,duration,.09,'sawtooth');
-  return ctx.currentTime+4+random()*7;
+const saturation=new WeakMap();
+function softClip(ctx){
+  if(!saturation.has(ctx)){
+    const curve=new Float32Array(1024);
+    for(let i=0;i<curve.length;i++) curve[i]=Math.tanh(2.2*(i/511.5-1))/Math.tanh(2.2);
+    saturation.set(ctx,curve);
+  }
+  return saturation.get(ctx);
+}
+
+// A horn: buzzy oscillators scoop up to pitch, wobble slightly, saturate like a diaphragm and
+// sound through a horn resonance. Distance and the cabin walls take the edge off.
+export function horn(ctx,out,kind,random=Math.random,{distance=0,inside=false}={}){
+  const plan=hornPlan(kind,random),now=ctx.currentTime;
+  const shaper=ctx.createWaveShaper(),formant=ctx.createBiquadFilter(),body=ctx.createBiquadFilter(),bodyGain=ctx.createGain();
+  const air=ctx.createBiquadFilter(),level=ctx.createGain(),wobble=ctx.createOscillator(),depth=ctx.createGain();
+  shaper.curve=softClip(ctx);
+  shaper.oversample='2x';
+  formant.type='bandpass';
+  formant.frequency.value=plan.formant;
+  formant.Q.value=plan.q;
+  body.type='lowpass';
+  body.frequency.value=plan.formant*.8;
+  bodyGain.gain.value=.5;
+  air.type='lowpass';
+  air.frequency.value=Math.min(plan.bright,distanceTone(distance,inside).cutoff);
+  level.gain.value=plan.level;
+  shaper.connect(formant).connect(air);
+  shaper.connect(body).connect(bodyGain).connect(air);
+  air.connect(level).connect(out);
+  wobble.frequency.value=plan.wobble;
+  depth.gain.value=plan.cents;
+  wobble.connect(depth);
+  let end=now;
+  for(const step of plan.notes){
+    const t=now+step.at,envelope=ctx.createGain();
+    envelope.gain.setValueAtTime(0,t);
+    envelope.gain.linearRampToValueAtTime(plan.drive,t+.012);
+    envelope.gain.setValueAtTime(plan.drive,t+step.length);
+    envelope.gain.linearRampToValueAtTime(0,t+step.length+.045);
+    envelope.connect(shaper);
+    for(const f of step.freqs){
+      const osc=ctx.createOscillator();
+      osc.type=plan.wave;
+      osc.frequency.setValueAtTime(f*.965,t);
+      osc.frequency.exponentialRampToValueAtTime(f,t+.035);
+      depth.connect(osc.detune);
+      osc.connect(envelope);
+      osc.start(t);
+      osc.stop(t+step.length+.06);
+    }
+    end=Math.max(end,t+step.length+.06);
+  }
+  wobble.start(now);
+  wobble.stop(end);
+  return now+4+random()*7;
+}
+
+// One continuous engine: a looping firing-pulse buffer through a lowpass, and tyre rumble beside it.
+// Sources start on first use, swap with a short crossfade when the engine type changes, and stop
+// after a few seconds of silence.
+function engineVoice(ctx,out,library){
+  const stereo=ctx.createStereoPanner(),tone=ctx.createBiquadFilter(),level=ctx.createGain();
+  const road=ctx.createBiquadFilter(),roadLevel=ctx.createGain();
+  tone.type=road.type='lowpass';
+  level.gain.value=roadLevel.gain.value=0;
+  tone.connect(level).connect(stereo).connect(out);
+  road.connect(roadLevel).connect(stereo);
+  let engine=null,surface=null,quiet=null;
+  function loop(buffer,target,rate,now){
+    const source=ctx.createBufferSource(),fade=ctx.createGain();
+    source.buffer=buffer;
+    source.loop=true;
+    source.playbackRate.value=rate;
+    fade.gain.value=0;
+    fade.gain.setTargetAtTime(1,now,.04);
+    source.connect(fade).connect(target);
+    source.start(now,Math.random()*buffer.duration);
+    return {source,fade};
+  }
+  function release(voice,now){
+    if(!voice) return;
+    voice.fade.gain.setTargetAtTime(0,now,.04);
+    voice.source.stop(now+.3);
+  }
+  return {
+    actor:null,gear:1,speed:0,time:0,shift:0,
+    play(now,{engine:name,rate,cutoff,gain,rough=0,roadCutoff=400,pan=0}){
+      quiet=null;
+      if(engine?.name!==name){
+        release(engine,now);
+        engine={name,...loop(library.engine(name),tone,rate,now)};
+      }
+      surface??=loop(library.road(),road,1,now);
+      engine.source.playbackRate.setTargetAtTime(rate,now,.1);
+      tone.frequency.setTargetAtTime(cutoff,now,.12);
+      level.gain.setTargetAtTime(gain,now,.12);
+      road.frequency.setTargetAtTime(roadCutoff,now,.2);
+      roadLevel.gain.setTargetAtTime(rough,now,.25);
+      stereo.pan.setTargetAtTime(clamp(pan,-1,1),now,.12);
+    },
+    hush(now){
+      this.actor=null;
+      if(!engine && !surface) return;
+      level.gain.setTargetAtTime(0,now,.15);
+      roadLevel.gain.setTargetAtTime(0,now,.15);
+      quiet??=now;
+      if(now-quiet>3){
+        release(engine,now);
+        release(surface,now);
+        engine=surface=null;
+      }
+    },
+    stop(){
+      engine?.source.stop();
+      surface?.source.stop();
+      engine=surface=null;
+    },
+  };
 }
 
 // Clips listed in public/voices/index.json, decoded on first use. Each bag holds one exchange
@@ -141,9 +257,36 @@ export function mixer(ctx,listener,actors,random=Math.random){
   const abort=new AbortController();
   const bus=playlist(ctx,grille);
   const radio=radioTrack(ctx,grille,abort.signal);
-  const ambience=atmosphere(ctx,channels);
+  const ambience=atmosphere(ctx,channels,random);
   const rain=rainfall(ctx,channels.Rain);
   const bank=voiceBank(ctx,abort.signal,random);
+  // Foley buffers are rendered once per context: one per tick in the background, or straight
+  // away if a sound is needed before its turn.
+  const library=(()=>{
+    const cache={},full=renderRate(ctx,true),half=renderRate(ctx);
+    const once=(key,rate,render)=>()=>cache[key]??=toBuffer(ctx,render(rate),rate);
+    const variants=(key,count,rate,render)=>()=>cache[key]??=Array.from({length:count},()=>toBuffer(ctx,render(rate),rate));
+    const engine=Object.fromEntries(Object.keys(engines).map(name=>[name,once('engine:'+name,half,rate=>engineLoop(rate,name))]));
+    const sounds={
+      road:once('road',half,roadNoise),roll:once('roll',half,doorRoll),thunk:once('thunk',half,doorThunk),
+      walk:variants('walk',6,full,footstep),run:variants('run',4,full,rate=>footstep(rate,{run:true})),
+      splash:variants('splash',3,full,splash),rattle:variants('rattle',3,full,rattle),
+      creak:variants('creak',3,half,creak),slap:variants('slap',2,half,slap),
+    };
+    const queue=[...Object.values(engine),...Object.values(sounds)];
+    return {...sounds,engine:name=>engine[name](),warm(){queue.shift()?.();}};
+  })();
+  const picked={};
+  // A random variant, never the same one twice running.
+  function pick(key){
+    const list=library[key]();
+    let i=Math.floor(random()*list.length);
+    if(list.length>1 && i===picked[key]) i=(i+1)%list.length;
+    picked[key]=i;
+    return list[i];
+  }
+  const cabinEngine=engineVoice(ctx,channels.Engines,library);
+  const streetEngines=[engineVoice(ctx,channels.Engines,library),engineVoice(ctx,channels.Engines,library)];
   let rumble;
   const lightning=event=>{
     if(!enabled || ctx.state!=='running') return;
@@ -213,8 +356,9 @@ export function mixer(ctx,listener,actors,random=Math.random){
     source.start(now,offset,length);
   }
 
-  let nextStep=0,nextVoice=1,nextFar=0,nextHorn=5,nextManual=0,nextShop=2,nextBird=0,nextMurmur=0,nextCabin=0;
-  let enabled=false,onboard=false,riding=false,wasRiding=false,wet=0,remark=false,cue=null,lastState,requested=false;
+  let nextStep=0,nextVoice=1,nextFar=0,nextHorn=5,nextManual=0,nextShop=2,nextMurmur=0,nextCabin=0,nextBusHorn=0;
+  let enabled=false,onboard=false,riding=false,wasRiding=false,wet=0,puddles=0,foot=1,remark=false,cue=null,lastState,requested=false;
+  let doorState,ride={speed:0,heading:0,time:0};
   function cabinCue(key,now){cue={key,until:now+4};}
   function tick(){
     if(!enabled || ctx.state!=='running') return;
@@ -225,32 +369,38 @@ export function mixer(ctx,listener,actors,random=Math.random){
     }
     const shower=clamp(ear?.rain??0,0,1);
     rain.update(shower,{inside:riding,water:ear?.lake});
-    if(now>=nextBird && shower<.3){
-      nextBird=now+9+random()*14;
-      const f=1650+random()*800;
-      for(let i=0;i<2;i++) note(ctx,channels.Environment,now+i*.22,f,.15,.014,'sine',f*(1.1+random()*.3));
-    }
     for(let i=talking.length-1;i>=0;i--){
       if(talking[i].end<now) talking.splice(i,1); else follow(talking[i],now);
     }
+    library.warm();
     if(!ear) return;
-    if(!riding && ear.kind==='Walk' && Math.abs(ear.speed)>.27 && now>=nextStep){
-      nextStep=now+(Math.abs(ear.speed)>3?.258:.4);
-      note(ctx,channels.Footsteps,now,110+random()*24,.09,.08,'triangle',44);
-      if(shower>.2) note(ctx,channels.Footsteps,now+.02,900+random()*500,.05,.015*shower,'sine',400);
+    // The ground stays wet for a minute or so after a shower passes.
+    puddles=Math.max(shower,puddles-.0012);
+    const pace=Math.abs(ear.speed??0);
+    if(!riding && ear.kind==='Walk' && pace>.27 && now>=nextStep){
+      const run=pace>3.4;
+      nextStep=now+stepInterval(pace)*(.94+random()*.12);
+      foot=-foot;
+      shot(ctx,channels.Footsteps,pick(run?'run':'walk'),{rate:.93+random()*.14,gain:(run?.45:.34)*(.8+random()*.25),pan:foot*.07});
+      if(puddles>.15) shot(ctx,channels.Footsteps,pick('splash'),{at:now+.004,rate:.9+random()*.2,gain:.22*puddles*(run?1.4:1),pan:foot*.07});
     }
     let shop,car,count=0,carRange=42;
-    const near=[];
+    const near=[],traffic=[];
     for(const actor of actors.current){
       if(actor.hidden) continue;
       const d=Math.hypot(ear.x-actor.x,ear.z-actor.z);
       if(actor.kind==='Walk'){
         if(d<30){count++;near.push(actor);}
         if(d<20 && ['vendor','shopping','tea'].includes(actor.role) && (!shop || actor.role==='vendor')) shop=actor;
-      } else if(d<carRange){car=actor;carRange=d;}
+      } else {
+        if(d<45 && Object.hasOwn(vehicles,actor.kind)) traffic.push({actor,d});
+        if(d<carRange){car=actor;carRange=d;}
+      }
     }
-    ambience(ear);
-    if(car && now>=nextHorn) nextHorn=horn(ctx,pan('Horns',car),car.kind)+6+random()*10;
+    ambience(ear,riding);
+    if(car && now>=nextHorn) nextHorn=horn(ctx,pan('Horns',car),car.kind,random,{distance:carRange,inside:riding})+6+random()*10;
+    motors(ear,now,traffic);
+    shuttleSounds(ear,now);
     // A fresh shower starts people talking about it; heavy rain sends them under the eaves.
     if(shower>.2 && wet<=.2){nextVoice=Math.min(nextVoice,now+1.2);remark=true;}
     const rainy=shower>.2 && (remark || random()<.35*shower);
@@ -308,14 +458,94 @@ export function mixer(ctx,listener,actors,random=Math.random){
       nextMurmur=now+1.6+random()*1.6;
       if(random()>shower*.7) murmur(count,now);
     }
-    const engine=['Car','Microbus','Scooter','Motorcycle','Fly'].includes(ear.kind)?ear:car;
-    if(engine){
-      const bike=['Scooter','Motorcycle'].includes(engine.kind);
-      const f=(bike?98:engine.kind==='Microbus'?42:60)+Math.abs(engine.speed??0)*(bike?9:5);
-      enginePan.pan.setTargetAtTime(engine===ear?0:bearing(ear,engine).pan,now,.15);
-      engineTone.frequency.setTargetAtTime(f,now,.12);
+  }
+
+  // Gear, rpm and throttle for one vehicle, kept per voice so shifts have hysteresis and a dip.
+  function drive(voice,vehicle,now,{own=false,distance=0,pan=0}={}){
+    const speed=Math.abs(vehicle.speed||0),spec=vehicles[vehicle.kind]??vehicles.Car;
+    const accel=voice.time && now>voice.time?(speed-voice.speed)/Math.max(.05,now-voice.time):0;
+    const {gear,rpm}=drivetrain(vehicle.kind,speed,voice.gear);
+    // Clutch in, throttle off for a moment on each upshift.
+    if(gear>voice.gear && speed>.5) voice.shift=now+(spec.engine==='diesel'?.38:.26);
+    Object.assign(voice,{gear,speed,time:now});
+    const shifting=now<voice.shift,inside=own && riding;
+    const tone=engineTone(vehicle.kind,shifting?Math.max(spec.idle*1.1,rpm*.82):rpm,clamp(.3+accel*.32,0,1),
+      {inside,distance:own?0:distance,shifting});
+    const near=own?(inside?.95:.55):.6/(1+distance*.12),roll=clamp(speed/9,0,1)**1.3;
+    voice.play(now,{engine:tone.engine,rate:tone.rate,cutoff:tone.cutoff*(riding && !own?.35:1),gain:tone.level*near,pan,
+      rough:(inside?.55:.4)*roll*(own?1:1/(1+distance*.12)),roadCutoff:inside?160+260*roll:300+700*roll});
+  }
+  // The vehicle you are in, plus the two nearest on the street; a voice keeps following its
+  // vehicle while that one stays among the nearest two.
+  function motors(ear,now,traffic){
+    const shuttle=ear.shuttle && !ear.shuttle.hidden?ear.shuttle:null;
+    const own=riding?shuttle:Object.hasOwn(vehicles,ear.kind)?ear:null;
+    if(own) drive(cabinEngine,own,now,{own:true}); else cabinEngine.hush(now);
+    if(shuttle && !riding){
+      const d=Math.hypot(ear.x-shuttle.x,ear.z-shuttle.z);
+      if(d<45) traffic.push({actor:shuttle,d});
     }
-    engineGain.gain.setTargetAtTime(engine ? .08/(1+(engine===ear?0:carRange)*.15) : 0,now,.15);
+    const nearest=traffic.sort((a,b)=>a.d-b.d).slice(0,2);
+    for(const voice of streetEngines) if(!nearest.some(n=>n.actor===voice.actor)) voice.actor=null;
+    for(const {actor} of nearest){
+      if(streetEngines.some(voice=>voice.actor===actor)) continue;
+      const voice=streetEngines.find(v=>!v.actor);
+      Object.assign(voice,{actor,gear:1,speed:Math.abs(actor.speed||0),time:0,shift:0});
+    }
+    for(const voice of streetEngines){
+      if(!voice.actor){voice.hush(now);continue;}
+      const {distance,pan}=bearing(ear,voice.actor);
+      drive(voice,voice.actor,now,{distance,pan});
+    }
+  }
+
+  // Where the shuttle's sliding door is, as heard from here; null when too far to matter.
+  function doorway(ear,bus){
+    const x=bus.x+1.15*Math.cos(bus.heading)+.6*Math.sin(bus.heading),z=bus.z-1.15*Math.sin(bus.heading)+.6*Math.cos(bus.heading);
+    const {distance,pan}=bearing(ear,{x,z});
+    if(!riding && distance>45) return null;
+    return riding?{gain:1,pan:clamp(pan,-.6,.6),cutoff:0}:{gain:1/(1+distance*.12),pan,cutoff:distanceTone(distance).cutoff};
+  }
+  function door(at,opening,place){
+    shot(ctx,channels.Engines,library.roll(),{at,gain:.45*place.gain,pan:place.pan,cutoff:place.cutoff,rate:opening?1.04:.97});
+    shot(ctx,channels.Engines,library.thunk(),{at:at+(opening?.72:.76),gain:(opening?.5:.95)*place.gain,pan:place.pan,
+      cutoff:place.cutoff,rate:opening?1.12:.95});
+  }
+  // "Thak thak": the khalasi slaps the side of the van twice to send the driver off or stop him.
+  function slaps(at,place){
+    shot(ctx,channels.Engines,pick('slap'),{at,gain:.75*place.gain,pan:place.pan,cutoff:place.cutoff,rate:.95+random()*.1});
+    shot(ctx,channels.Engines,pick('slap'),{at:at+.2+random()*.06,gain:.62*place.gain,pan:place.pan,cutoff:place.cutoff,rate:.95+random()*.1});
+  }
+  function shuttleSounds(ear,now){
+    const bus=ear.shuttle;
+    if(!bus) return;
+    if(bus.state!==doorState){
+      const first=doorState===undefined,place=doorway(ear,bus);
+      doorState=bus.state;
+      if(!first && place){
+        if(bus.state==='boarding' || bus.state==='exiting') door(now,true,place);
+        // The van sinks on its springs as you climb in.
+        if(bus.state==='boarding' && riding) shot(ctx,channels.Engines,pick('creak'),{at:now+3.4,gain:.12,pan:place.pan});
+        if(bus.state==='closing'){door(now,false,place);slaps(now+1.1,place);}
+        if(bus.state==='leaving') door(now+2.43,false,place);
+        if(bus.state==='stopped') slaps(now+.05,place);
+      }
+    }
+    if(!riding){nextBusHorn=0;ride.time=0;return;}
+    // Inside: loose panels rattle over the road, the body creaks when braking, pulling or turning,
+    // and the driver leans on the horn now and then.
+    const speed=Math.abs(bus.speed||0),dt=Math.max(.05,now-ride.time);
+    const accel=ride.time?(speed-ride.speed)/dt:0,turn=ride.time?Math.abs(Math.sin((bus.heading??0)-ride.heading))/dt:0;
+    ride={speed,heading:bus.heading??0,time:now};
+    if(bus.state!=='riding') return;
+    if(speed>1 && random()<.012+.03*speed/7.8)
+      shot(ctx,channels.Engines,pick('rattle'),{gain:.16+random()*.14,pan:random()*1.4-.7,rate:.9+random()*.2});
+    if(speed>.2 && random()<(Math.abs(accel)>.9 || turn>.25?.05:.006))
+      shot(ctx,channels.Engines,pick('creak'),{gain:.1+random()*.06,pan:random()*1.2-.6,rate:.9+random()*.2});
+    if(speed>2.5 && now>=nextBusHorn){
+      if(nextBusHorn) horn(ctx,channels.Horns,'Microbus',random,{inside:true});
+      nextBusHorn=now+14+random()*26;
+    }
   }
   function pan(channel,actor){
     const {pan,distance}=bearing(listener.current,actor);
@@ -325,12 +555,6 @@ export function mixer(ctx,listener,actors,random=Math.random){
     stereo.connect(gain).connect(channels[channel]);
     return stereo;
   }
-  const enginePan=ctx.createStereoPanner();
-  const engineGain=ctx.createGain(),engineTone=ctx.createOscillator();
-  engineGain.gain.value=0;
-  engineTone.type='triangle';
-  engineTone.connect(engineGain).connect(enginePan).connect(channels.Engines);
-  engineTone.start();
   const timer=window.setInterval(tick,90);
   return {
     set(active,levels,inside){
@@ -362,7 +586,7 @@ export function mixer(ctx,listener,actors,random=Math.random){
       window.clearTimeout(radio.timer);
       radio.element?.pause();
       rain.stop();
-      engineTone.stop();
+      for(const voice of [cabinEngine,...streetEngines]) voice.stop();
       return ctx.close();
     },
   };

@@ -3,6 +3,11 @@ import { Vector3 } from 'three';
 import { advanceShuttle,companion,createShuttle,interact,landing,local,relative,smooth } from '../simulation/shuttle.js';
 import { gait } from '../simulation/gait.js';
 
+// The Bus button walks the player to the microbus door and boards. A module flag keeps the
+// request until the walking scene and its bus exist (for example right after Enter).
+let wanted=false;
+export function catchBus(){ wanted=true; }
+
 export function usePassenger({mode,route,terrain,spatial,signals,obstacles,reportRide,camera,look,player,onFocus,profile}){
   const [bus,setBus]=useState(null);
   const riders=useMemo(()=>[31,42].map(seed=>({kind:'Walk',outfit:'Shirt & jeans',seed,role:'seated',
@@ -35,6 +40,16 @@ export function usePassenger({mode,route,terrain,spatial,signals,obstacles,repor
   function tick(dt,state,avatar,target){
     if(!bus) return false;
     const others=obstacles.current;
+    if(wanted){
+      wanted=false;
+      // The microbus waits at the end of its line; send it back to the start for a new trip.
+      if(bus.state==='arrived') Object.assign(bus,createShuttle(route,terrain,spatial),{steps:null,curb:null});
+      const spot=bus.state==='waiting' && landing(bus,terrain,spatial,others);
+      if(spot){
+        Object.assign(state,{x:spot.x,z:spot.z,speed:0,sideSpeed:0,heading:bus.heading-Math.PI/2});
+        interact(bus,state,terrain,spatial,others);
+      }
+    }
     if(command.current){
       command.current=false;
       interact(bus,state,terrain,spatial,others);

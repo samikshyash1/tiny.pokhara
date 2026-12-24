@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-test('Explorer renders walking pace, clothing, audio channels and driving controls',async()=>{
+test('Explorer renders walking pace, clothing, audio channels and the Walk and Microbus modes',async()=>{
   const {outputFiles}=await build({entryPoints:['src/ui/Explorer.jsx'],bundle:true,
     platform:'node',jsx:'automatic',write:false,packages:'external',format:'cjs'});
   const mod={exports:{}};
@@ -22,10 +22,12 @@ test('Explorer renders walking pace, clothing, audio channels and driving contro
     assert.match(walk,/Kurta suruwal/);
     assert.equal(walk.match(/type="range"/g).length,7);
     assert.match(walk,/Sunrise/);
-    const driving=render('Drive');
-    assert.match(driving,/Microbus · W\/S/);
-    assert.match(driving,/H horn/);
-    assert.match(driving,/>Brake</);
-    for(const mode of ['Explore','Sail','Fly']) assert.match(render(mode),/Traversal mode/);
+    assert.match(walk,/<kbd>B<\/kbd> Microbus/);
+    const bar=walk.slice(walk.indexOf('Traversal mode'));
+    assert.match(bar,/>Walk /);
+    assert.match(bar,/>Microbus /);
+    assert.doesNotMatch(walk,/>(Drive|Sail|Fly|Explore)</);
+    assert.doesNotMatch(walk,/>Brake</);
+    assert.match(render('Explore'),/Traversal mode/);
   }finally{delete globalThis.document;}
 });

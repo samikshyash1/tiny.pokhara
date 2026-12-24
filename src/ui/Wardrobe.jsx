@@ -4,6 +4,7 @@ import { Vector3 } from 'three';
 import { Actors } from '../world/Actors.jsx';
 import { choices,colors,loadCharacter,notes,traditional,traditionalLook } from '../simulation/wardrobe.js';
 import { portraits } from './portraits.js';
+import { tripTimes } from '../weather.js';
 
 const everyday=choices.outfit.filter(item=>!traditional.includes(item));
 const guide=[...traditional,'Dhaka topi','Bhadgaule topi','Pote','Pashmina shawl','Doko basket'];
@@ -82,6 +83,9 @@ function Swatches({name,value,change}){
 export default function Wardrobe({profile,save,editing}){
   const dialog=useRef(null);
   const [look,setLook]=useState(()=>profile??loadCharacter());
+  // How the trip starts, after Yatra's title screen: on foot or on the microbus, and the light.
+  const [go,setGo]=useState('Walk');
+  const [time,setTime]=useState('Now');
   const [angle,rotate]=useState(-.34);
   const [tab,setTab]=useState('Outfit');
   const [group,setGroup]=useState(()=>traditional.includes(look.outfit)?'Traditional':'Everyday');
@@ -190,11 +194,23 @@ export default function Wardrobe({profile,save,editing}){
     <footer className="hints glass">
       <span><kbd>Drag</kbd> Rotate</span><span><kbd>Scroll</kbd> Zoom</span>
       <span className="later"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Walk</span>
-      <span className="later"><kbd>Shift</kbd> Run</span><span className="later"><kbd>F</kbd> Board the bus</span>
+      <span className="later"><kbd>Shift</kbd> Run</span><span className="later"><kbd>B</kbd> Catch the microbus</span>
       <input aria-label="Rotate preview" type="range" min="-3.15" max="3.15" step=".01"
         value={Math.atan2(Math.sin(angle),Math.cos(angle))} onChange={e=>rotate(+e.target.value)}/>
     </footer>
-    <button type="button" className="enter" onClick={()=>save(look)}>{editing?'Save character':'Enter Pokhara'}{' '}
-      <span lang="ne">{editing?'सुरक्षित गर्नुहोस्':'पोखरा पस्नुहोस्'}</span> <span aria-hidden="true">→</span></button>
+    <div className="start">
+      {!editing && <div className="trip glass">
+        <fieldset><legend>How do you want to go? <span lang="ne">कसरी जाने?</span></legend>
+          <div className="segmented">{[['Walk','हिँडेर','🚶'],['Microbus','माइक्रोमा','🚐']].map(([name,ne,glyph])=>
+            <button key={name} type="button" aria-pressed={go===name} onClick={()=>setGo(name)}>
+              <span aria-hidden="true">{glyph}</span> {name} <span lang="ne">{ne}</span></button>)}</div></fieldset>
+        <fieldset><legend>Time of day <span lang="ne">समय</span></legend>
+          <div className="segmented">{tripTimes.map(([name,ne])=>
+            <button key={name} type="button" aria-pressed={time===name} title={ne} onClick={()=>setTime(name)}>{name}</button>)}</div></fieldset>
+      </div>}
+      <button type="button" className="enter" onClick={()=>save(look,editing?null:{go,time})}>
+        {editing?'Save character':go==='Microbus'?'Catch the microbus':'Start walking'}{' '}
+        <span lang="ne">{editing?'सुरक्षित गर्नुहोस्':go==='Microbus'?'माइक्रो चढ्नुहोस्':'हिँड्न सुरु गर्नुहोस्'}</span> <span aria-hidden="true">→</span></button>
+    </div>
   </dialog>;
 }

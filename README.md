@@ -2,13 +2,13 @@
 
 Choose a character and outfit in the opening preview. **View → Edit character** reopens the wardrobe. The wardrobe includes everyday wear and Nepali dress. Daura suruwal comes with an istakot and a dhaka topi. Saree, kurta suruwal, gunyu cholo and Gurung dress are also available. Accessories include a pote necklace, a pashmina shawl and a doko basket. A short note in English and Nepali explains each one. **Face** zooms the preview to the head. Pedestrians wear clothes that suit their gender. Older residents more often wear traditional dress and topi.
 
-The default scene opens at sunrise in Walk on Lakeside Road. Open **View** to choose **Sunrise**, **Day** or **Night**. Choosing a preset stops the accelerated cycle. **Surprise showers** is on by default. Every few minutes a shower drizzles in, pours and eases off, and most people open an umbrella. **Steady rain** keeps it raining. The chip at the bottom left shows the time and live weather in Pokhara from Open-Meteo. When it is really raining in Pokhara, it rains in the city too.
+Before entering, choose how to go (**Walk** or **Microbus**) and the time of day: **Now** (the clock in Pokhara), **Morning**, **Golden hour** or **Dusk**. The scene opens on Lakeside Road. Open **View** to choose **Sunrise**, **Day** or **Night**. Choosing a preset stops the accelerated cycle. **Surprise showers** is on by default. Every few minutes a shower drizzles in, pours and eases off, and most people open an umbrella. **Steady rain** keeps it raining. The chip at the bottom left shows the time and live weather in Pokhara from Open-Meteo. When it is really raining in Pokhara, it rains in the city too.
 
 The search box opens a landmarks menu with Nepali names: **Take the tour** visits each landmark in turn, **Surprise me** jumps to a random one, and landmarks you walk past or open are ticked as visited on this device.
 
-Use WASD and mouse or touch look, Shift to run, V to toggle first person, and Escape to dismiss menus. Drive offers a motorcycle, scooter, car and microbus. Explore supports orbit, zoom, layer controls, favorites and shared camera URLs. Existing #view links open in Explore.
+There are two ways to get around for now: **Walk** and **Microbus**. Use WASD and mouse or touch look, Shift to run, V to toggle first person, B to catch the microbus, and Escape to dismiss menus. Choosing a landmark previews it from above; press **Walk** to go back to the street. Existing #view links open in that preview.
 
-Search loads the full snapshot independently from visible tiles. Select a destination to preview walking or driving routes from your prior position. Distances cover the graph only. The two gaps indicate the distance to the nearest graph nodes. Travel time uses fixed estimates of 1.4 m/s walking and 6.9 m/s driving. This is a simulation with incomplete access data.
+Search loads the full snapshot independently from visible tiles. Select a destination to preview a walking route from your prior position. Distances cover the graph only. The two gaps indicate the distance to the nearest graph nodes. Travel time uses fixed estimates of 1.4 m/s walking and 6.9 m/s driving. This is a simulation with incomplete access data.
 
 See [geography and limitations](docs/geography.md) and [data licensing](public/city/README.md). Use the map information button for credits.
 
@@ -43,12 +43,12 @@ The cabin radio plays original tunes in a lok-geet style: madal, bansuri, a sara
 
 ## Ride the Lakeside microbus
 
-In Walk, wait for the green shuttle at the opening location. Press **F** or click **Board microbus**. Mouse look releases the cursor when a ride action appears, so the button can be clicked. A second passenger enters first. Drag to look around inside while the Nepali radio plays. Press **F** to request a stop, then again to exit once the doorway is clear. If the curb is blocked en route, continue to another spot.
+Press **Microbus** (or **B**) to walk to the waiting microbus and board it, or walk up to it at the opening location and press **F** or click **Board microbus**. If it has reached the end of its line, **Microbus** sends it back to the start. Mouse look releases the cursor when a ride action appears, so the button can be clicked. A second passenger enters first. Drag to look around inside while the Nepali radio plays. Press **F** to request a stop, then again to exit once the doorway is clear. If the curb is blocked en route, continue to another spot.
 
-This is a single short passenger service toward Hallan Chowk. Traffic vehicles cannot be boarded. **Drive → Microbus** uses a separate vehicle. Music plays only inside the passenger service.
+This is a single short passenger service toward Hallan Chowk. Traffic vehicles cannot be boarded. Music plays only inside the microbus.
 
 ## Street controls
 
-Open **View** to set walking pace and choose an outfit. Hold Shift to run temporarily. On touchscreens the movement pad also has a Run toggle. Open **Drive** to select Motorcycle, Scooter, Car or Microbus. Use W/S for forward and reverse, A/D to steer, Space to brake and H to sound the horn with audio enabled.
+Open **View** to set walking pace and choose an outfit. Hold Shift to run temporarily. On touchscreens the movement pad also has a Run toggle.
 
 Street life runs near the active location. The simulation uses local connected routes, mapped access tags and illustrative signal timing. Large vehicles use simplified collision bounds. See the geography notes for accuracy limits.

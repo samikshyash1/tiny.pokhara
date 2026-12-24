@@ -1,4 +1,5 @@
 import { note } from './music.js';
+import { bark,bell,caw,chirp,cooker,distanceTone,renderRate,shot,toBuffer } from './foley.js';
 
 // Shuffled exchanges are consumed once per cycle. Keep vendor calls separate.
 export function shuffleBag(items,random=Math.random){
@@ -29,8 +30,82 @@ export function whiteNoise(ctx,seconds,brown=false){
   return buffer;
 }
 
-export function atmosphere(ctx,channels){
+// The sounds that make a Pokhara lane: crows on the wires, a dog a few lanes over, a temple bell
+// far off, a pressure cooker whistling in someone's kitchen, small birds in the trees. Each is
+// sparse, quiet, placed at a distance and filtered by it, and rain silences the animals.
+export const life={
+  crow:{every:[14,32],distance:[10,60],gain:.55,rain:.55,inside:true},
+  bird:{every:[8,20],distance:[8,35],gain:.3,rain:.3,inside:false},
+  dog:{every:[40,90],distance:[70,190],gain:.7,rain:.45,inside:true},
+  bell:{every:[45,100],distance:[140,320],gain:.75,rain:1.1,inside:false},
+  cooker:{every:[70,160],distance:[18,45],gain:.32,rain:1.1,inside:false,walls:2200},
+};
+
+// When a creature should next be heard: suppressed in rain above its limit, rarer in a drizzle.
+export function nextCall(kind,now,{rain=0,green=false}={},random=Math.random){
+  const spec=life[kind],[low,high]=spec.every;
+  if(rain>=spec.rain) return now+6+random()*6;
+  const wait=(low+random()*(high-low))*(1+rain*1.5)*(kind==='bird' && green?.6:1);
+  return now+wait;
+}
+
+export function streetLife(ctx,out,random=Math.random){
+  const library={},full=renderRate(ctx,true),half=renderRate(ctx);
+  const variants=(key,count,rate,render)=>()=>library[key]??=Array.from({length:count},()=>toBuffer(ctx,render(rate),rate));
+  const sounds={
+    crow:variants('crow',3,half,caw),bird:variants('bird',4,full,chirp),dog:variants('dog',2,half,bark),
+    bell:variants('bell',1,half,bell),cooker:variants('cooker',1,half,cooker),
+  };
+  // Rendered one per update in the background, so no call waits on its first rendering.
+  const queue=Object.values(sounds);
+  const pick=list=>list[Math.floor(random()*list.length)];
+  function call(kind,time,inside,{distance,pan}={}){
+    const spec=life[kind],[near,far]=spec.distance;
+    const d=distance??near+random()*(far-near),tone=distanceTone(d,inside);
+    const place={gain:spec.gain*tone.gain,cutoff:Math.min(tone.cutoff,spec.walls??16000),pan:pan??random()*1.7-.85};
+    const play=(buffer,at,rate=1,gain=1)=>shot(ctx,out,buffer,{at,rate,gain:place.gain*gain,pan:place.pan,cutoff:place.cutoff});
+    if(kind==='crow'){
+      // Two to four "kaa", the same bird each time; now and then another answers from elsewhere.
+      const voice=pick(sounds.crow()),rate=.93+random()*.14;
+      let at=time;
+      for(let n=2+Math.floor(random()*3);n>0;n--){
+        play(voice,at,rate*(.98+random()*.04),.85+random()*.15);
+        at+=.36+random()*.16;
+      }
+      if(!distance && random()<.35) call('crow',at+.6+random()*1.4,inside,{distance:near+random()*(far-near)});
+    } else if(kind==='dog'){
+      const voice=pick(sounds.dog());
+      let at=time;
+      for(let n=2+Math.floor(random()*3);n>0;n--){
+        play(voice,at,.95+random()*.1,.8+random()*.2);
+        at+=.28+random()*.25;
+      }
+    } else if(kind==='bell'){
+      // Someone entering the temple rings it two to five times.
+      const voice=sounds.bell()[0],rate=.96+random()*.08;
+      let at=time;
+      for(let n=2+Math.floor(random()*4);n>0;n--){
+        play(voice,at,rate,.75+random()*.25);
+        at+=1.1+random()*.7;
+      }
+    } else play(pick(sounds[kind]()),time,.94+random()*.12);
+  }
+  const next={};
+  return (ear,inside=false)=>{
+    const now=ctx.currentTime,rain=Math.max(0,Math.min(1,ear.rain??0));
+    queue.shift()?.();
+    for(const kind of Object.keys(life)){
+      if(next[kind]===undefined){next[kind]=now+2+random()*life[kind].every[0];continue;}
+      if(now<next[kind]) continue;
+      if(rain<life[kind].rain && (life[kind].inside || !inside)) call(kind,now,inside);
+      next[kind]=nextCall(kind,now,{rain,green:ear.green},random);
+    }
+  };
+}
+
+export function atmosphere(ctx,channels,random=Math.random){
   const noise=whiteNoise(ctx,3);
+  const street=streetLife(ctx,channels.Environment,random);
   function wash(out,center,length,volume,delay=0){
     const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
     const t=ctx.currentTime+delay;
@@ -46,9 +121,10 @@ export function atmosphere(ctx,channels){
   }
   // Only a soft, low lap of water near the shore; no broadband wind or market hiss.
   let wave=0;
-  return ear=>{
+  return (ear,inside=false)=>{
     const t=ctx.currentTime;
-    if(ear.lake && t>=wave){
+    street(ear,inside);
+    if(ear.lake && !inside && t>=wave){
       wave=t+2.1+Math.random()*1.6;
       wash(channels.Environment,420+Math.random()*120,2.4,.05);
       if(ear.kind==='Sail') wash(channels.Environment,700,1.2,.04,.5);

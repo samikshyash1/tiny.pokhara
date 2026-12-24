@@ -96,12 +96,18 @@ import { horn,bearing } from '../src/simulation/audio.js';
 test('stereo follows heading and horn variants have cooldowns',()=>{
   assert.equal(bearing({x:0,z:0,heading:0},{x:2,z:0}).pan,-1);
   const pitches=[];
-  const param={setValueAtTime(v){if(v)pitches.push(v);},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}};
-  const node={gain:param,frequency:param,connect(){return node;},start(){},stop(){}};
-  const ctx={currentTime:8,createGain:()=>node,createOscillator:()=>node};
-  assert.equal(horn(ctx,node,'Microbus',()=>0),12);
-  assert.ok(horn(ctx,node,'Scooter',()=>.9)>12);
-  assert.ok(pitches[0]<pitches[2]);
+  const param=()=>({value:0,setValueAtTime(v){if(this.pitch && v)pitches.push(v);},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}});
+  const node=()=>{const n={gain:param(),frequency:{...param(),pitch:true},Q:param(),detune:param(),connect(t){return t;},start(){},stop(){n.stopped=true;}};return n;};
+  const out=node(),oscillators=[];
+  const ctx={currentTime:8,createGain:node,createBiquadFilter:node,createWaveShaper:node,
+    createOscillator:()=>{const n=node();oscillators.push(n);return n;}};
+  // A pressure horn on the microbus, deeper than a scooter's peep.
+  assert.equal(horn(ctx,out,'Microbus',()=>.5),15.5);
+  const bus=pitches.splice(0);
+  assert.ok(horn(ctx,out,'Scooter',()=>.9)>12);
+  assert.ok(Math.max(...bus)<Math.min(...pitches.filter(f=>f>100)));
+  // Every oscillator, the pitch wobble included, is scheduled to stop.
+  assert.ok(oscillators.length>3 && oscillators.every(o=>o.stopped));
 });
 
 import { outfits } from '../src/simulation/people.js';

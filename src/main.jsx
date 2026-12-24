@@ -9,7 +9,8 @@ import { createSpatialIndex } from './geo/spatial.js';
 import { traversalStart } from './geo/traversal.js';
 import { parseView } from './geo/view.js';
 import { Explorer } from './ui/Explorer.jsx';
-import { fetchWeather, presets, isNight, liveRain } from './weather.js';
+import { fetchWeather, presets, isNight, liveRain, tripTimes, pokharaHour } from './weather.js';
+import { catchBus } from './world/usePassenger.js';
 import { landmarkPlaces } from './geo/places.js';
 import { showerPlan } from './simulation/sky.js';
 import './style.css';
@@ -70,7 +71,7 @@ function App() {
   const outfit=profile?.outfit??'T-shirt';
   const [ride,reportRide]=useState(null);
   const [running,setRunning] = useState(false);
-  const [vehicle,setVehicle] = useState('Car');
+  const vehicle='Car';
   const input = useRef(new Set());
   const shareView = useRef(null);
   const cameraCommand = useRef(null);
@@ -348,7 +349,14 @@ function App() {
   return (
     <main className="relative isolate h-dvh overflow-hidden" data-mode={mode}>
       {webglAvailable && (!profile || editing) && <Suspense fallback={<p className="notice">Preparing character…</p>}>
-        <Wardrobe profile={profile??undefined} editing={editing} save={value=>{if(!profile) window.dispatchEvent(new window.Event('city-sound'));setProfile(value);edit(false);}}/>
+        <Wardrobe profile={profile??undefined} editing={editing} save={(value,trip)=>{
+          if(!profile) window.dispatchEvent(new window.Event('city-sound'));
+          if(trip){
+            const preset=tripTimes.find(([name])=>name===trip.time)?.[2];
+            chooseTime(preset ?? pokharaHour());
+            if(trip.go==='Microbus'){ catchBus(); changeMode('Walk'); }
+          }
+          setProfile(value);edit(false);}}/>
       </Suspense>}
       {terrain && profile && (
         <RenderBoundary>
@@ -368,7 +376,7 @@ function App() {
           {retryAvailable && <button type="button" onClick={retry}>Retry</button>}
         </div>
       )}
-      <Explorer here={here} rain={rain} visited={visited} visit={visit} ride={ride} outfit={outfit} editCharacter={()=>edit(true)} setOutfit={value=>setProfile({...profile,outfit:value})} listener={listener} obstacles={obstacles} running={running} setRunning={setRunning} route={route} directions={version?directions:null} vehicle={vehicle} setVehicle={setVehicle} places={places} placesLoading={placesLoading} placesIncomplete={placesIncomplete} detail={detail} onSelect={choosePlace} onClose={() => { routeId.current++;setRoute(null);setDetail(null); setSelected(null); }}
+      <Explorer here={here} rain={rain} visited={visited} visit={visit} ride={ride} outfit={outfit} editCharacter={()=>edit(true)} setOutfit={value=>setProfile({...profile,outfit:value})} listener={listener} obstacles={obstacles} running={running} setRunning={setRunning} route={route} directions={version?directions:null} places={places} placesLoading={placesLoading} placesIncomplete={placesIncomplete} detail={detail} onSelect={choosePlace} onClose={() => { routeId.current++;setRoute(null);setDetail(null); setSelected(null); }}
         mode={mode} setMode={changeMode} input={input} reset={resetCamera} layers={layers} setLayers={setLayers}
         weather={weather} hour={hour} chooseTime={chooseTime} traversalReady={traversalReady} sceneAvailable={Boolean(terrain)} shareView={shareView} cameraCommand={cameraCommand} />
       <Credits local={Boolean(version)} />

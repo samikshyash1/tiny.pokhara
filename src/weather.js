@@ -2,6 +2,12 @@ import { origin } from './geo/config.js';
 
 export const presets = { Sunrise: 6.6, Day: 12, Night: 22 };
 export const isNight = hour => hour < 6 || hour >= 18;
+// Start-of-trip light, with Nepali labels: the clock in Pokhara now, or a chosen hour.
+export const tripTimes = [['Now','अहिले'],['Morning','बिहान',7.4],['Golden hour','साँझपख',16.9],['Dusk','साँझ',18.3]];
+export function pokharaHour(date = new Date()) {
+  const [h, m] = date.toLocaleTimeString('en-GB', { timeZone: 'Asia/Kathmandu', hour12: false }).split(':').map(Number);
+  return h + m / 60;
+}
 
 const weatherUrl = new URL('https://api.open-meteo.com/v1/forecast');
 weatherUrl.search = new URLSearchParams({

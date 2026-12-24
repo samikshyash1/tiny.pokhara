@@ -5,8 +5,9 @@ import { searchPlaces } from '../geo/search.js';
 import { condition, presets, icon, nepali } from '../weather.js';
 import { saveSong, loadSong } from './song.js';
 import { landmarkPlaces } from '../geo/places.js';
+import { catchBus } from '../world/usePassenger.js';
 
-const modes = ['Explore', 'Walk', 'Drive', 'Sail'];
+const modes = ['Walk', 'Bus'];
 const categories = {
   Banks:/bank|atm/i,
   Streets:/road|street/i,
@@ -114,14 +115,11 @@ function Search({ places, placesLoading, placesIncomplete, onSelect, visited, st
   );
 }
 
-export function Explorer({ here, rain, visited, visit, ride, editCharacter, outfit, setOutfit, listener, obstacles, running, setRunning, route,directions,vehicle,setVehicle,places, placesLoading, placesIncomplete, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, hour, chooseTime, traversalReady, sceneAvailable, shareView, cameraCommand }) {
-  const [vehiclesOpen,showVehicles]=useState(false);
+export function Explorer({ here, rain, visited, visit, ride, editCharacter, outfit, setOutfit, listener, obstacles, running, setRunning, route,directions,places, placesLoading, placesIncomplete, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, hour, chooseTime, traversalReady, sceneAvailable, shareView, cameraCommand }) {
   useEffect(()=>{
-    if(vehiclesOpen) window.dispatchEvent(new window.Event('city-pause'));
     function dismiss(event) {
       if(event.key!=='Escape') return;
-      if(vehiclesOpen) showVehicles(false);
-      else if(document.querySelector('.results')) {
+      if(document.querySelector('.results')) {
         document.querySelector('.results button')?.click();
       } else if(document.querySelector('details[open]:not(.credits)')) {
         document.querySelectorAll('details[open]:not(.credits)').forEach(panel=>panel.open=false);
@@ -130,7 +128,7 @@ export function Explorer({ here, rain, visited, visit, ride, editCharacter, outf
     }
     window.addEventListener('keydown',dismiss);
     return ()=>window.removeEventListener('keydown',dismiss);
-  },[vehiclesOpen,detail,onClose]);
+  },[detail,onClose]);
   // Guided tour: visit each landmark in turn; stops on any click in the city or Esc.
   const [tour,setTour]=useState(-1);
   useEffect(()=>{
@@ -169,18 +167,19 @@ export function Explorer({ here, rain, visited, visit, ride, editCharacter, outf
   useEffect(()=>{
     const apply=()=>audio.current?.mix.set(sound && !document.hidden,
       {...levels,Microbus:muted?0:levels.Microbus},onboard);
-    const horn=e=>{
-      if(mode==='Drive' && e.code==='KeyH' && !e.repeat && !e.target.closest?.('input,textarea,select'))
-        audio.current?.mix.honk(vehicle);
+    const bus=e=>{
+      if(e.code!=='KeyB' || e.repeat || e.metaKey || e.ctrlKey || e.target.closest?.('input,textarea,select') ||
+        document.querySelector('dialog[open]') || ride?.locked) return;
+      catchBus(); setMode('Walk');
     };
     apply();
     document.addEventListener('visibilitychange',apply);
-    window.addEventListener('keydown',horn);
+    window.addEventListener('keydown',bus);
     return ()=>{
       document.removeEventListener('visibilitychange',apply);
-      window.removeEventListener('keydown',horn);
+      window.removeEventListener('keydown',bus);
     };
-  },[onboard,sound,muted,levels,mode,vehicle]);
+  },[onboard,sound,muted,levels,mode,ride?.locked,setMode]);
   // Free the cursor when a ride action appears so the button can be clicked.
   const rideAction=ride?.enabled?ride.action:'';
   useEffect(()=>{
@@ -292,7 +291,7 @@ export function Explorer({ here, rain, visited, visit, ride, editCharacter, outf
               : detail.heightSource === 'footprint' ? 'Height estimated from footprint' : 'Estimated height'} · {detail.height.toFixed(1)} m</p>}
         {directions && <div className="directions">
           <small>Route from previous position</small>
-          <div>{['Walk','Car'].map(m=><button type="button" key={m} onClick={()=>directions(m)}>{m==='Car'?'Drive':'Walk'} route</button>)}</div>
+          <div><button type="button" onClick={()=>directions('Walk')}>Walk route</button></div>
           {route && <p role="status">{route.message??(route.distance+' m · about '+route.minutes+' min. Road network only. Start and end gaps '+route.startGap+' m / '+route.endGap+' m.')}</p>}
         </div>}
         <button type="button" className="save-place" aria-pressed={Boolean(favorite)} onClick={toggleFavorite}>
@@ -309,12 +308,10 @@ export function Explorer({ here, rain, visited, visit, ride, editCharacter, outf
         {ride.inside && <small>Passenger · {sound?'Drag to look around · '+(song?'♫ '+song:'Nepali music on'):'Turn on sound for the music'}</small>}
       </div>}
       {sceneAvailable && !ride?.locked && <nav className="mode-bar" aria-label="Traversal mode">
-        {vehiclesOpen && <div className="vehicle-choices" role="group" aria-label="Select vehicle">
-          {['Motorcycle','Scooter','Car','Microbus'].map(type=><button type="button" key={type} aria-pressed={type===vehicle}
-            onClick={()=>{ setVehicle(type); setMode('Drive'); showVehicles(false); document.querySelector('canvas[tabindex]')?.focus(); }}>{type}</button>)}
-        </div>}
-        {modes.map(name => <button type="button" key={name} aria-pressed={name === mode} disabled={traversalReady[name] === false}
-          onClick={event => { showVehicles(name==='Drive' && !vehiclesOpen); if(name!=='Drive') setMode(name); event.currentTarget.blur(); }}>{name}</button>)}
+        {modes.map(name => <button type="button" key={name} aria-pressed={mode==='Walk' && (name==='Bus')===Boolean(ride?.inside)}
+          disabled={traversalReady.Walk === false}
+          onClick={event => { if(name==='Bus') catchBus(); setMode('Walk'); event.currentTarget.blur(); }}>
+          {name==='Bus'?<>Microbus <span lang="ne">माइक्रो</span></>:<>Walk <span lang="ne">हिँड्ने</span></>}</button>)}
       </nav>}
       {sceneAvailable && mode === 'Explore' && <nav className="camera-actions" aria-label="Map navigation">
         <button type="button" aria-label="Zoom in" onClick={() => cameraCommand.current?.('in')}>+</button>
@@ -384,18 +381,13 @@ export function Explorer({ here, rain, visited, visit, ride, editCharacter, outf
       {mode !== 'Explore' && !ride?.locked && <>
         {mode==='Walk' ? <p className="mode-hint keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> {running?'Run':'Walk'}</span>
           <span><kbd>Shift</kbd> Run</span><span><kbd>V</kbd> First person</span><span><kbd>Click</kbd> Look</span>
-          <span><kbd>F</kbd> Board bus</span><span><kbd>Esc</kbd> Menu</span></p> :
-        <p className="mode-hint">{mode === 'Walk' ? '' : mode === 'Drive' ? vehicle+' · W/S accelerate or reverse · A/D steer · Space brake · H horn' : 'W/S move · A/D steer'}</p>}
+          <span><kbd>B</kbd> Microbus</span><span><kbd>Esc</kbd> Menu</span></p> : null}
         <div className="movement" aria-label="Touch movement controls">
           <button type="button" aria-label="Steer left" {...hold('KeyA')}>◀</button>
           <button type="button" aria-label="Move forward" {...hold('KeyW')}>▲</button>
           <button type="button" aria-label="Move back" {...hold('KeyS')}>▼</button>
           <button type="button" aria-label="Steer right" {...hold('KeyD')}>▶</button>
           {mode === 'Walk' && <button type="button" aria-pressed={running} onClick={()=>setRunning(!running)}>Run</button>}
-          {mode === 'Drive' && <>
-            <button type="button" {...hold('Space')}>Brake</button>
-            <button type="button" disabled={!sound} onClick={()=>audio.current?.mix.honk(vehicle)}>Horn</button>
-          </>}
         </div>
       </>}
     </>

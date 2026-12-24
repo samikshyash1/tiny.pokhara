@@ -14,11 +14,11 @@ function fakeAudio(){
     linearRampToValueAtTime(v,t){this.calls.push(['ramp',v,t]);},exponentialRampToValueAtTime(v,t){this.calls.push(['exp',v,t]);}});
   const node=()=>{
     const n={gain:param(),pan:param(),frequency:param(),Q:param(),detune:param(),playbackRate:param(),delayTime:param(),targets:[],
-      connect(target){n.targets.push(target);return target;},start(...args){starts.push({node:n,args});},stop(){},setPeriodicWave(){}};
+      connect(target){n.targets.push(target);return target;},start(...args){starts.push({node:n,args});},stop(){n.stopped=true;},setPeriodicWave(){}};
     return n;
   };
   const ctx={sampleRate:800,currentTime:0,state:'running',destination:node(),closed:false,
-    createGain:node,createOscillator:node,createBiquadFilter:node,createDelay:node,createStereoPanner:node,createBufferSource:node,
+    createGain:node,createOscillator:node,createBiquadFilter:node,createDelay:node,createStereoPanner:node,createBufferSource:node,createWaveShaper:node,
     createBuffer:(channels,length)=>({duration:length/800,getChannelData:()=>new Float32Array(length)}),
     decodeAudioData:async data=>({duration:1,id:data.byteLength-1}),close(){ctx.closed=true;return Promise.resolve();}};
   return {ctx,starts,voices:()=>starts.filter(s=>s.node.buffer?.duration===1).length};
@@ -185,4 +185,38 @@ test('exchanges do not repeat before every conversation has played',()=>{
     assert.notEqual(previous,sequence[0]);
     previous=sequence.at(-1);
   }
+});
+
+test('the microbus door rolls and thuds, the khalasi slaps twice to leave and to stop, and engine loops stop on close',async()=>{
+  const browser=fakeBrowser([]),{ctx,starts}=fakeAudio();
+  try{
+    const bus={x:0,z:0,heading:0,kind:'Microbus',state:'waiting',speed:0};
+    const mix=mixer(ctx,{current:{x:0,z:-1,heading:0,kind:'Walk',speed:0,shuttle:bus}},{current:[]},()=>.3);
+    await settle();
+    mix.set(true,defaults,false);
+    const at=(time,change)=>{ctx.currentTime=time;change?.();browser.tick();};
+    // Rendered at the fake 800 Hz rate, the door roll is 0.72 s long; the thunk and slaps 0.4 s.
+    const heard=(duration,from,to)=>starts.filter(s=>s.node.buffer?.duration===duration && s.args[0]>=from && s.args[0]<to).length;
+    at(.1);
+    assert.equal(heard(.72,0,1),0);
+    at(1,()=>{bus.state='boarding';});
+    assert.equal(heard(.72,1,1.05),1);
+    assert.equal(heard(.4,1.7,1.75),1);
+    mix.set(true,defaults,true);
+    at(5,()=>{bus.state='closing';});
+    assert.equal(heard(.72,5,5.05),1);
+    assert.equal(heard(.4,5.75,5.8),1);
+    assert.equal(heard(.4,6,6.5),2);
+    at(6.5,()=>{bus.state='riding';});
+    for(let t=6.6;t<30;t+=.09) at(t,()=>{bus.speed=Math.min(7.8,bus.speed+.05);});
+    at(30,()=>{bus.state='stopped';bus.speed=0;});
+    assert.equal(heard(.4,30,30.5),2);
+    const engines=starts.filter(s=>s.node.loop && s.node.buffer?.duration===1.6);
+    assert.ok(engines.length>=1);
+    // The diesel climbs from idle as the van pulls away.
+    const rates=engines.flatMap(s=>s.node.playbackRate.calls.map(call=>call[1]));
+    assert.ok(Math.min(...rates)<.7 && Math.max(...rates)>1.2,rates.join(' '));
+    mix.close();
+    assert.ok(starts.filter(s=>s.node.loop).every(s=>s.node.stopped));
+  }finally{browser.restore();}
 });
