@@ -11,8 +11,13 @@ export const colors={
   fabric:['#196a79','#b94e49','#f0ba49','#eee5d2','#456e50','#72519d','#263651','#c66a8c','#b3123a','#d8581c'],
 };
 export const traditional=['Daura suruwal','Kurta suruwal','Saree','Gunyu cholo','Gurung dress'];
-export const initial={type:'Boy',skin:colors.skin[2],hair:colors.hair[0],hairstyle:'Short',outfit:outfits[0],
-  headwear:'None',footwear:'Sneakers',fabric:colors.fabric[0],accessory:'Backpack'};
+export const initial={type:'Boy',skin:colors.skin[2],hair:colors.hair[0],hairstyle:'Short',outfit:'Daura suruwal',
+  headwear:'Dhaka topi',footwear:'Casual shoes',fabric:'#eee5d2',accessory:'None'};
+// Switching type starts from the traditional dress: daura suruwal and dhaka topi, or gunyu cholo with a pote.
+export const traditionalLook={
+  Boy:{hairstyle:'Short',outfit:'Daura suruwal',headwear:'Dhaka topi',accessory:'None',fabric:'#eee5d2',footwear:'Casual shoes'},
+  Girl:{hairstyle:'Braid',outfit:'Gunyu cholo',headwear:'None',accessory:'Pote',fabric:'#b3123a',footwear:'Casual shoes'},
+};
 
 // Nepali name, English note and, for Nepali dress, a Nepali note for each choice.
 export const notes={

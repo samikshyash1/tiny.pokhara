@@ -1,4 +1,5 @@
 import { foot,knee } from './gait.js';
+import { surface } from '../world/anatomy.js';
 import { sky } from './sky.js';
 export const outfits=['T-shirt','Shirt & jeans','Kurta suruwal','Daura suruwal','Jacket','Saree','Hoodie','Gunyu cholo','Gurung dress','Trekking','Winter coat','College','Travel'];
 // Street wear by gender. Traditional dress is common on older residents and at festivals.
@@ -12,7 +13,13 @@ const sarees=['#b3123a','#d8581c','#7a1f5c','#1d6b5a','#c99a12','#27458a','#c218
 const kurtas=['#d94f70','#e8b33c','#3f8f8b','#8e5ea2','#e07a5f','#f0e3c4','#4e7ac7','#b5344f'];
 const dauras=['#efe9da','#dde0d3','#cfd8dc','#e9dcc2','#f4efe4'];
 const velvet=['#6b1230','#1f4f3a','#3a1f5c','#7b1e3a','#202a4a'];
-const gold='#e6b54a',coat='#2b2b30';
+// Chaubandi cholo is mostly red or maroon cotton; the gunyu (fariya) is a darker print.
+const cholos=['#a3162f','#7b1e3a','#b3123a','#6b1230','#8c1c24','#1f5a3a'];
+const gunyus=['#1f2742','#2a2226','#25432c','#4a241c'];
+const prints=['#e9c46a','#f2e6c8','#d8573c','#e9c46a'];
+const gold='#e6b54a',coat='#2b2b30',ties='#e2c06a';
+// The wardrobe's first fabric; with traditional dress it becomes the customary colour.
+const standard='#196a79';
 
 export const isGirl=(seed,profile)=>profile?profile.type==='Girl':(seed>>>2)%2===1;
 
@@ -23,9 +30,11 @@ export function attire(seed,role,profile,outfit){
   outfit??=profile?.outfit??pool[(seed>>>4)%pool.length];
   const pick=(list,shift)=>list[(seed>>>shift)%list.length];
   const fabric=profile?.fabric;
-  const main=role==='player'?fabric??'#196a79':role==='student'?'#b8d9ef':role==='vendor'?'#e9dbb7':
+  const plain=!fabric || fabric===standard;
+  const main=role==='player'?(!plain?fabric:outfit==='Daura suruwal'?'#eee5d2':outfit==='Gunyu cholo'?cholos[0]:standard):
+    role==='student'?'#b8d9ef':role==='vendor'?'#e9dbb7':
     outfit==='Saree'?pick(sarees,3):outfit==='Kurta suruwal'?pick(kurtas,3):outfit==='Daura suruwal'?pick(dauras,3):
-    outfit==='Gunyu cholo'||outfit==='Gurung dress'?pick(velvet,3):pick(cloth,3);
+    outfit==='Gunyu cholo'?pick(cholos,3):outfit==='Gurung dress'?pick(velvet,3):pick(cloth,3);
   const accent=role==='player'?(['#f0ba49','#eee5d2'].includes(main)?'#a23646':'#e8a527'):pick(cloth,9);
   return {girl,outfit,main,accent,tone:profile?.skin??skin[seed%skin.length],
     hair:profile?.hair??['#211c1a','#302120','#1c1819','#453431','#251d1b'][seed%5]};
@@ -45,11 +54,11 @@ export function person(draw,seed,phase,stride,role='walker',options={},close=Boo
   const skirt=saree||gunyu||ghalek;
   // Blouses under a saree contrast with the drape; cholo and ghalek blouses are velvet.
   const shirt=saree?(role==='player'?accent:cloth[(seed>>>5)%8]):main;
-  const wrap=saree?main:gunyu?['#2d5d8c','#7c3b62','#2f6b45','#9a4a1c'][(seed>>>6)%4]:ghalek?'#2c3b32':main;
+  const wrap=saree?main:gunyu?gunyus[(seed>>>6)%4]:ghalek?'#2c3b32':main;
   const pants=daura?main:kurta?['#f2e6c8','#efe0d0','#d9d2c3'][(seed>>>6)%3]:skirt?wrap:bhangra?'#efe9da':
     outfit==='Shirt & jeans'?'#305180':jeans[(seed>>>6)%4];
   const shoes=profile?({Sneakers:'#f5ebd4',Boots:'#634533','Casual shoes':'#232429'}[profile.footwear]):
-    traditional.has(outfit)?(girl?'#8a3b2a':'#2a2422'):seed%2?'#252633':'#e7ded1';
+    traditional.has(outfit)?(girl?'#8a3b2a':'#1d1b1c'):seed%2?'#252633':'#e7ded1';
   const seated=role==='seated'||role==='tea';
   const gesture=.5+.5*Math.sin(breath*.89+seed%4);
   const swing=Math.cos(phase)*stride,rest=seated?0:1-stride;
@@ -101,7 +110,7 @@ export function person(draw,seed,phase,stride,role='walker',options={},close=Boo
   }
   if(profile?.accessory==='Glasses') head(0,.009,.112,.018,.005,.005,hair);
   // Tika on the forehead for married women in traditional dress.
-  if(married && close) head(0,.048,.1,.016,.022,.006,'#c4122f');
+  if((married||outfit==='Gunyu cholo') && close) head(0,.048,.1,.016,.022,.006,'#c4122f');
   const capped=Boolean(headwear) && headwear!=='None';
   if(close && !capped && (style==='Side part'||style==='Short')){
     for(let i=0;i<5;i++){
@@ -141,20 +150,43 @@ export function person(draw,seed,phase,stride,role='walker',options={},close=Boo
   if(outfit==='Winter coat') for(let i=0;i<5;i++) box('round',0,.959+i*.098,0,.48,.18,.314,shirt);
   if(outfit==='Travel') box('box',0,1.161,.135,.043,.66,.023,'#553936',0,.61);
   if(outfit==='Trekking') for(const side of [-1,1]) box('box',side*.118,1.17,.117,.135,.14,.055,'#647644');
+  // Lay a strip of trim or cord through [x,y] points on a surface that gives [x,z].
+  const lay=(emit,at,points,w,color,raise=0,d=.01)=>{
+    for(let i=1;i<points.length;i++){
+      const [ax,ay]=points[i-1],[bx,by]=points[i],[px,pz]=at(ax,ay),[qx,qz]=at(bx,by);
+      segment(emit,'box',px,ay,pz+raise,qx,by,qz+raise,w,d,color,.006);
+    }
+  };
+  const chest=(x,y)=>[x,(.246+.004*breathIn)*surface(girl?'figure':'torso',(y-1.158)/.57,x/.419)+.006];
   // Long skirts and tunics swing open with the stride so the legs never pierce them.
+  // Returns the front of the cloth so pleats and prints can follow it.
   const tunic=(hem,top,color,trim)=>{
     const depth=.51+(hem<.4?.57:.2)*stride*Math.abs(Math.cos(phase));
-    draw('drape',sway*.64,(hem+top+lift)/2,stride*.044,.496,top+lift-hem,depth,color);
-    if(trim) draw('drape',sway*.64,hem+.038,stride*.044,.51,.022,depth*1.03,trim);
+    const x0=sway*.64,z0=stride*.044,y0=(hem+top+lift)/2,h=top+lift-hem;
+    draw('drape',x0,y0,z0,.496,h,depth,color);
+    if(trim) draw('drape',x0,hem+.038,z0,.51,.022,depth*1.03,trim);
+    return (x,y)=>{
+      const v=(y-y0)/h;
+      return [x0+x,z0+depth*surface('drape',v,x/.496)*(1+.034*Math.max(0,.72-v))+.005];
+    };
   };
   if(daura){
-    // Knee-length daura with its crossover placket and ties, under a dark istakot.
-    if(!seated) tunic(.56,1.02,main,null);
-    else box('pack',0,.857,.188,.409,.231,.64,main);
+    // Knee-length daura: its front flap crosses the chest to the right side and
+    // runs on to the hem. A dark sleeveless istakot opens in a V over the ties.
+    if(!seated){
+      const front=tunic(.56,1.02,main,shade(main,.88));
+      lay(draw,front,[[-.035,.97],[.02,.8],[.075,.6]],.009,shade(main,.7));
+    }else box('pack',0,.857,.188,.409,.231,.64,main);
     box('torso',0,1.165,-.004,.436,.53,.262,coat);
-    box('box',0,1.2,.132,.085,.42,.02,main);
-    box('box',.046,1.245,.137,.012,.3,.012,'#a79f8c',0,.5);
-    for(let i=0;i<3;i++) box('round',-.038,1.07+i*.075,.142,.014,.014,.012,'#d9c79b');
+    const vest=(x,y)=>[x,.262*surface('torso',(y-1.165)/.53,x/.436)-.004+.005];
+    lay(box,vest,[[0,1.215],[0,1.32],[0,1.425]],.13,main,0,.012);
+    lay(box,vest,[[.046,1.41],[-.03,1.25]],.008,shade(main,.62),.008);
+    box('box',-.03,1.255,vest(-.03,1.255)[1]+.01,.02,.016,.012,shade(main,.62));
+    for(const side of [-1,1]) lay(box,vest,[[side*.082,1.43],[side*.042,1.32],[side*.004,1.212]],.07,coat,.01,.014);
+    // Brass buttons down the istakot and its welt pockets.
+    for(let i=0;i<4;i++) box('box',0,1.175-i*.068,vest(0,1.175-i*.068)[1]+.012,.018,.018,.012,'#caa64a');
+    for(const [x,y,w] of [[.105,1.3,.065],[-.11,1.02,.08],[.11,1.02,.08]])
+      box('box',x,y,vest(x,y)[1]+.004,w,.012,.01,'#4a4a52');
   }else if(bhangra){
     // Gurung bhangra crossed over a velvet istakot, with a white kachhad wrap.
     if(!seated) tunic(.5,1,'#efe9da',null);
@@ -163,13 +195,21 @@ export function person(draw,seed,phase,stride,role='walker',options={},close=Boo
     for(const side of [-1,1]) box('box',side*.06,1.2,.136,.11,.52,.02,'#f4efe4',0,side*.42);
     box('round',.13,1.4,.03,.09,.07,.12,'#f4efe4');
   }else if(skirt){
-    if(!seated) tunic(.15,1.02,wrap,saree?gold:gunyu?accent:null);
-    else{
-      box('pack',0,.857,.188,.409,.231,.64,wrap);
+    const front=seated?null:tunic(.15,1.02,wrap,saree||gunyu?gold:null);
+    if(seated) box('pack',0,.857,.188,.409,.231,.64,wrap);
+    // Front pleats (fanko) tucked in at the navel and falling to the hem.
+    if(front && (saree||gunyu)) for(const x of saree?[-.04,0,.04]:[-.022,0,.022]) lay(draw,front,[[x,.2],[x,.6],[x,.97]],.012,shade(wrap,.62));
+    else if(saree) for(const x of [-.04,0,.04]) box('box',x,.72,.42,.012,.42,.012,shade(wrap));
+    if(gunyu && front && close){
+      // Block-printed fariya: rows of small lozenges on the dark ground.
+      const ink=prints[(seed>>>8)%prints.length];
+      for(let row=0;row<6;row++) for(const x of [-.17,-.115,-.06,.06,.115,.17]){
+        const y=.27+row*.105,[px,pz]=front(x+(row%2?.0275:0),y);
+        draw('box',px,y,pz,.014,.014,.006,ink,0,Math.PI/4);
+      }
     }
     if(saree){
-      // Front pleats, then the pallu across the chest and over the left shoulder.
-      for(const x of [-.04,0,.04]) box('box',x,.72,.17+(seated?.25:0),.012,.42,.012,shade(wrap));
+      // The pallu across the chest and over the left shoulder.
       // The pallu covers the chest from the left shoulder down to the right hip.
       // Tilted so the drape rises to the left shoulder and leaves the right side of the blouse.
       box('figure',.03,1.1,.008,.44,.52,.268,wrap,0,.38);
@@ -178,11 +218,23 @@ export function person(draw,seed,phase,stride,role='walker',options={},close=Boo
       box('box',.15,.73,-.14,.2,.03,.045,gold,0,-.05);
     }else{
       // Patuka sash wound at the waist with its ends falling at the front.
-      box('round',0,1.0,-.004,.37,.09,.246,gunyu?'#d9b24a':'#efe4cc');
-      box('box',.09,.86,.13,.06,.26,.02,gunyu?'#d9b24a':'#efe4cc',0,.08);
+      const sash=gunyu?['#e2b64a','#f1e6cf','#2f7d4f'][(seed>>>10)%3]:'#efe4cc';
+      box('round',0,1.0,-.004,.37,gunyu?.11:.09,.246,sash);
+      if(front) for(const x of [.09,.12]) lay(draw,front,[[x,.97],[x+.006,.8]],.032,sash,.004);
+      else box('box',.09,.86,.13,.06,.26,.02,sash,0,.08);
       if(gunyu){
-        box('box',-.03,1.24,.137,.016,.32,.012,'#d8b25a',0,-.62);
-        for(const y of [1.13,1.3]) box('round',.06,y,.142,.03,.018,.014,'#d8b25a');
+        // Chaubandi cholo: the front flap crosses from the right of the neck to the
+        // left side, edged with a border and fastened with ties that hang at the side.
+        const edge=[[.05,1.41],[-.025,1.29],[-.09,1.17],[-.138,1.06]];
+        lay(box,chest,edge,.028,ties,.002);
+        lay(box,chest,edge.map(([x,y])=>[x+.026,y+.012]),.008,shade(main,.58),.001);
+        box('box',.05,1.4,chest(.05,1.4)[1]+.008,.022,.022,.014,ties);
+        for(const [x,y] of [[-.09,1.17],[-.138,1.06]]){
+          const z=chest(x,y)[1]+.01;
+          box('box',x,y,z,.03,.026,.018,ties);
+          segment(box,'box',x,y,z,x-.016,y-.085,z+.004,.011,.008,ties,.004);
+          segment(box,'box',x,y,z,x+.012,y-.075,z+.006,.011,.008,ties,.004);
+        }
       }else{
         // Ghalek tied across the back of the shoulders and knotted at the chest.
         box('pack',0,1.16,-.15,.42,.6,.07,'#f2ecdc');
@@ -203,7 +255,14 @@ export function person(draw,seed,phase,stride,role='walker',options={},close=Boo
     for(let i=0;i<5;i++) box('box',0,1+i*.08,.136,.022,jacket?.084:.02,.022,'#f3eee1');
     for(const side of [-1,1]) box('box',.056*side,1.368,.104,.062,.077,.029,accent,0,side*.57);
   }
-  if(profile?profile.accessory==='Pote':married) box('pote',0,1.415,.012,.2,.15,.205,seed%4?'#1f8a3c':'#c4122f');
+  // Green pote with a gold tilhari pendant, always worn with the gunyu cholo.
+  if(profile?profile.accessory==='Pote'||(gunyu && girl):married||gunyu){
+    box('pote',0,1.415,.012,.2,.15,.205,seed%4?'#1f8a3c':'#c4122f');
+    if(girl){
+      box('box',0,1.33,chest(0,1.33)[1]+.012,.018,.016,.018,gold);
+      box('box',0,1.296,chest(0,1.296)[1]+.013,.024,.052,.024,gold);
+    }
+  }
   if(profile?.accessory==='Pashmina shawl') {
     box('pack',0,1.26,-.1,.47,.34,.24,shade(main,.7));
     for(const side of [-1,1]) box('box',side*.14,1.1,.14,.11,.46,.025,shade(main,.7));
@@ -240,8 +299,8 @@ export function person(draw,seed,phase,stride,role='walker',options={},close=Boo
     const {ky,kz}=seated?{ky:.53,kz:.41}:knee(hip,hz,ay,az);
     const kx=(ax+hx)/2+side*.009;
     // Suruwal sits loose at the thigh and narrows to the calf; kachhad leaves the shin bare.
-    const narrow=daura||kurta?.84:1;
-    segment(draw,'thigh',hx,hip,hz,kx,ky,kz,.164,.192,pants,.108);
+    const narrow=daura?.76:kurta?.84:1,loose=daura?1.07:1;
+    segment(draw,'thigh',hx,hip,hz,kx,ky,kz,.164*loose,.192*loose,pants,.108);
     if(!(skirt && seated)) segment(draw,'calf',kx,ky,kz,ax,ay+.019,az,.124*narrow,.139*narrow,bhangra?tone:pants,.052);
     if(skirt && seated){
       segment(draw,'calf',kx,ky,kz,ax,ay+.085,az,.25,.267,wrap,.093);
@@ -285,7 +344,15 @@ export function person(draw,seed,phase,stride,role='walker',options={},close=Boo
       segment(box,'arm',side*.212,midY,midZ,side*.234,ey,ez,.098,.108,tone,.082);
       segment(box,'sleeve',side*.185,1.359,0,side*.212,midY,midZ,.135,.149,sleeve,.098);
     }
-    segment(box,'arm',side*.234,ey,ez,wx,wy,wz,long?.107:.086,long?.111:.09,long?sleeve:tone,.066);
+    // The cholo sleeve is fitted and stops just below the elbow, edged with a border.
+    const cuff=gunyu && long;
+    segment(box,'arm',side*.234,ey,ez,wx,wy,wz,long && !cuff?.107:.086,long && !cuff?.111:.09,long && !cuff?sleeve:tone,.066);
+    if(cuff){
+      const at=k=>[side*.234+(wx-side*.234)*k,ey+(wy-ey)*k,ez+(wz-ez)*k];
+      const [bx,by,bz]=at(.34),[tx,ty,tz]=at(.4);
+      segment(box,'sleeve',side*.234,ey,ez,bx,by,bz,.104,.108,sleeve,.03);
+      segment(box,'box',bx,by,bz,tx,ty,tz,.094,.098,ties,0);
+    }
     const py=wy-.059*Math.cos(fore),pz=wz-.059*Math.sin(fore);
     // Glass churra bangles at the wrist with a saree or cholo.
     if(close && (saree||gunyu||ghalek)) box('round',wx,wy+.01*Math.cos(fore),wz,.075,.02,.075,side>0?'#c4122f':'#1f8a3c');

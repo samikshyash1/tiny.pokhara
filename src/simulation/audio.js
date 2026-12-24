@@ -68,15 +68,24 @@ export function voiceBank(ctx,signal,random=Math.random){
 
 // Optional personal radio track: the dev server serves local/bus-radio.mp3 here (see vite.config.js).
 function radioTrack(ctx,out,signal){
-  const radio={available:false,element:null,gain:null,seek:true,timer:0};
+  const radio={available:false,element:null,gain:null,seek:true,timer:0,url:'/music/bus-radio.mp3',own:false};
   if(typeof window.Audio!=='function') return radio;
+  // A song the player picked on this device replaces the bundled one.
+  radio.use=url=>{
+    radio.own=true;
+    radio.url=url;
+    radio.available=true;
+    radio.seek=true;
+    if(radio.element){ radio.element.src=url; }
+  };
   fetch('/music/bus-radio.mp3',{method:'HEAD',signal}).then(r=>{
+    if(radio.own) return;
     radio.available=r.ok && /^audio\//.test(r.headers.get('content-type')??'');
   }).catch(()=>{});
   radio.play=random=>{
     window.clearTimeout(radio.timer);
     if(!radio.element){
-      radio.element=new window.Audio('/music/bus-radio.mp3');
+      radio.element=new window.Audio(radio.url);
       radio.element.loop=true;
       radio.element.preload='metadata';
       radio.gain=ctx.createGain();
@@ -339,6 +348,7 @@ export function mixer(ctx,listener,actors,random=Math.random){
         channels[name]?.gain.setTargetAtTime(gain,ctx.currentTime,cabin && !onboard?.036:.13);
       }
     },
+    song(url){ radio.use?.(url); },
     honk(kind){
       if(enabled && ctx.currentTime>=nextManual){
         nextHorn=horn(ctx,channels.Horns,kind);

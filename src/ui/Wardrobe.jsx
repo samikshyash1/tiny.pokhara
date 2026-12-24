@@ -2,7 +2,7 @@ import { useEffect,useRef,useState } from 'react';
 import { Canvas,useFrame } from '@react-three/fiber';
 import { Vector3 } from 'three';
 import { Actors } from '../world/Actors.jsx';
-import { choices,colors,loadCharacter,notes,traditional } from '../simulation/wardrobe.js';
+import { choices,colors,loadCharacter,notes,traditional,traditionalLook } from '../simulation/wardrobe.js';
 import { portraits } from './portraits.js';
 
 const everyday=choices.outfit.filter(item=>!traditional.includes(item));
@@ -150,8 +150,7 @@ export default function Wardrobe({profile,save,editing}){
       <h1 id="wardrobe-title">Choose your character <span lang="ne">आफ्नो पात्र छान्नुहोस्</span></h1>
       <div className="segmented" role="group" aria-label="Character type">{choices.type.map(type=>
         <button key={type} type="button" aria-pressed={look.type===type}
-          onClick={()=>type!==look.type && setLook({...look,type,hairstyle:type==='Girl'?'Braid':'Short',
-            headwear:type==='Girl' && look.headwear.endsWith('topi')?'None':look.headwear})}>
+          onClick={()=>{ if(type===look.type) return; setLook({...look,type,...traditionalLook[type]}); setGroup('Traditional'); }}>
           {type} <span lang="ne">{type==='Girl'?'केटी':'केटा'}</span></button>)}</div>
       {tab==='Outfit' && <>
         <div className="segmented" role="group" aria-label="Wardrobe">{['Everyday','Traditional'].map(name=>

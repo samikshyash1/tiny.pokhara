@@ -9,7 +9,8 @@ import { createSpatialIndex } from './geo/spatial.js';
 import { traversalStart } from './geo/traversal.js';
 import { parseView } from './geo/view.js';
 import { Explorer } from './ui/Explorer.jsx';
-import { fetchWeather, presets, isNight } from './weather.js';
+import { fetchWeather, presets, isNight, liveRain } from './weather.js';
+import { landmarkPlaces } from './geo/places.js';
 import { showerPlan } from './simulation/sky.js';
 import './style.css';
 
@@ -117,18 +118,31 @@ function App() {
     const timer=window.setTimeout(()=>setForecast(''),6000);
     return ()=>window.clearTimeout(timer);
   },[forecast]);
-  const rain=layers.rain?1:layers.showers?shower:0;
+  // Real rain in Pokhara right now (Open-Meteo) also rains in the city.
+  const real=weather?liveRain(weather.weather_code):0;
+  const rain=layers.rain?1:Math.max(real,layers.showers?shower:0);
   // Name the street underfoot for the location chip while walking or riding.
   const [here,setHere]=useState('');
+  const [visited,setVisited]=useState(()=>{ try{ return JSON.parse(window.localStorage.getItem('tiny-pokhara-visited')??'[]'); }catch{ return []; } });
+  const visit=useCallback(id=>setVisited(list=>{
+    if(list.includes(id)) return list;
+    const next=[...list,id];
+    try{ window.localStorage.setItem('tiny-pokhara-visited',JSON.stringify(next)); }catch{ /* storage can be unavailable */ }
+    return next;
+  }),[]);
   useEffect(()=>{
     if(mode==='Explore'){ setHere(''); return; }
     const timer=window.setInterval(()=>{
       const p=player.current;
       const road=p && spatial.nearestRoad(p.x,p.z,45,true,'Walk')?.road;
       setHere(road?.name ?? '');
+      if(p) for(const place of landmarkPlaces){
+        const [x,z]=project(place.coordinates);
+        if(Math.hypot(p.x-x,p.z-z)<Math.max(70,(place.radius??0)*3)) visit(place.id);
+      }
     },1500);
     return ()=>window.clearInterval(timer);
-  },[mode,spatial]);
+  },[mode,spatial,visit]);
   const [hour,setHour]=useState(presets.Sunrise);
   useEffect(()=>{
     if(!layers.cycle) return;
@@ -354,7 +368,7 @@ function App() {
           {retryAvailable && <button type="button" onClick={retry}>Retry</button>}
         </div>
       )}
-      <Explorer here={here} rain={rain} ride={ride} outfit={outfit} editCharacter={()=>edit(true)} setOutfit={value=>setProfile({...profile,outfit:value})} listener={listener} obstacles={obstacles} running={running} setRunning={setRunning} route={route} directions={version?directions:null} vehicle={vehicle} setVehicle={setVehicle} places={places} placesLoading={placesLoading} placesIncomplete={placesIncomplete} detail={detail} onSelect={choosePlace} onClose={() => { routeId.current++;setRoute(null);setDetail(null); setSelected(null); }}
+      <Explorer here={here} rain={rain} visited={visited} visit={visit} ride={ride} outfit={outfit} editCharacter={()=>edit(true)} setOutfit={value=>setProfile({...profile,outfit:value})} listener={listener} obstacles={obstacles} running={running} setRunning={setRunning} route={route} directions={version?directions:null} vehicle={vehicle} setVehicle={setVehicle} places={places} placesLoading={placesLoading} placesIncomplete={placesIncomplete} detail={detail} onSelect={choosePlace} onClose={() => { routeId.current++;setRoute(null);setDetail(null); setSelected(null); }}
         mode={mode} setMode={changeMode} input={input} reset={resetCamera} layers={layers} setLayers={setLayers}
         weather={weather} hour={hour} chooseTime={chooseTime} traversalReady={traversalReady} sceneAvailable={Boolean(terrain)} shareView={shareView} cameraCommand={cameraCommand} />
       <Credits local={Boolean(version)} />

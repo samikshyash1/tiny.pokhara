@@ -28,9 +28,9 @@ export const landmarks = [
 ];
 const aliases = {
   'way/591829986':['मणिपाल शिक्षण अस्पताल'],
+  damside: ['Dam Side', 'डामसाइड'],
   'way/503311491':['बासुनधारा पार्क'],
   hallan: ['Hallan Chok', 'Camping Chowk'],
-  damside: ['Dam Side'],
   phewa: ['Fewa Lake', 'Phewa Tal', 'फेवा ताल'],
   talBarahi: ['Taal Barahi', 'तालबाराही'],
   pagoda: ['Shanti Stupa', 'शान्ति स्तूप'],
@@ -38,6 +38,16 @@ const aliases = {
   airport: ['Pokhara Airport', 'PIA', 'VNPR'],
   domesticAirport: ['Pokhara Airport', 'VNPK'],
   sarangkot: ['Sarankot', 'सराङकोट'],
+};
+
+const nepali = {
+  'way/591829986': 'मणिपाल शिक्षण अस्पताल', 'way/503311491': 'बसुन्धरा पार्क', lakeside: 'लेकसाइड सडक',
+  'node/267557051': 'बराही पथ चोक', hallan: 'हल्लन चोक', damside: 'डामसाइड', phewa: 'फेवा ताल',
+  talBarahi: 'ताल बाराही मन्दिर', pagoda: 'विश्व शान्ति स्तूप', bindhyabasini: 'विन्ध्यवासिनी मन्दिर',
+  pumdikot: 'पुम्दीकोट शिव मूर्ति', matepani: 'मातेपानी गुम्बा', sarangkot: 'सराङकोट', begnas: 'बेगनास ताल',
+  davisFalls: 'पाताले छाँगो', gupteshwor: 'गुप्तेश्वर महादेव गुफा', mahendra: 'महेन्द्र गुफा',
+  setiGorge: 'सेती खोँच', mountainMuseum: 'अन्तर्राष्ट्रिय पर्वतीय संग्रहालय',
+  domesticAirport: 'पोखरा आन्तरिक विमानस्थल', airport: 'पोखरा अन्तर्राष्ट्रिय विमानस्थल',
 };
 
 const photos = {
@@ -48,7 +58,7 @@ const photos = {
 
 export const landmarkPlaces = landmarks.map(([id, name, category, coordinates, description, source, radius]) => {
   const photo = photos[id];
-  return { id, name, category, coordinates, description, source, radius, aliases: aliases[id],
+  return { id, name, nepali: nepali[id], category, coordinates, description, source, radius, aliases: aliases[id],
     image: photo && { url: `https://upload.wikimedia.org/wikipedia/commons/thumb/${photo[0]}`,
       source: `https://commons.wikimedia.org/wiki/File:${photo[1]}`, author: photo[2] } };
 });

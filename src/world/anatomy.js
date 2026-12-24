@@ -60,6 +60,18 @@ const contours={
   ],
 };
 
+// Forward reach of a sculpted surface at unit height y and unit sideways x, so
+// trims, ties and prints can sit on the cloth instead of sinking into it.
+export function surface(name,y,x=0){
+  const rows=contours[name];
+  let i=1;
+  while(i<rows.length-1 && rows[i][0]<y) i++;
+  const [y0,w0,d0,o0]=rows[i-1],[y1,w1,d1,o1]=rows[i];
+  const t=Math.max(0,Math.min(1,(y-y0)/(y1-y0)));
+  const w=w0+(w1-w0)*t,d=d0+(d1-d0)*t,offset=o0+(o1-o0)*t;
+  return offset+d/2*Math.sqrt(Math.max(0,1-(2*x/w)**2));
+}
+
 function sculpt(name,rows){
   const n=['face','hair','drape'].includes(name)?32:16,positions=[],index=[];
   rows.forEach(([y,w,d,offset],i)=>{

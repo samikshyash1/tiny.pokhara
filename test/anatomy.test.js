@@ -77,3 +77,18 @@ test('pedestrians open umbrellas in a shower within the instance budget',()=>{
     assert.ok(open>32 && open<64);
   }finally{sky.rain=0;}
 });
+
+test('Nepali dress reads as daura suruwal and gunyu cholo',()=>{
+  const daura=inspect(draw=>person(draw,0,0,0,'player',{profile:{...initial,fabric:undefined,outfit:'Daura suruwal',headwear:'Dhaka topi'}},true));
+  assert.equal(daura.torso.length,2);
+  assert.equal(daura.torso[0][6],'#eee5d2');
+  assert.equal(daura.topi.length,1);
+  const cholo=inspect(draw=>person(draw,4,0,0,'player',{profile:{...initial,type:'Girl',outfit:'Gunyu cholo',accessory:'None'}},true));
+  assert.equal(cholo.pote.length,1);
+  assert.equal(cholo.sleeve.length,2);
+  assert.ok(cholo.box.length>40);
+  for(const seed of [0,1,2,3]){
+    const walker=inspect(draw=>person(draw,seed*4+2,seed,.8,'walker',{outfit:'Gunyu cholo'},true));
+    assert.equal(walker.pote.length,1);
+  }
+});

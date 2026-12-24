@@ -275,3 +275,24 @@ main .mixer input { accent-color:#f6f1e8; }
 .boarding button { background:linear-gradient(90deg,#b3122e,#d23a3a); border-radius:99px; padding-inline:1.25rem; }
 .boarding small { color:#f6f1e8; background:#14161cB3; backdrop-filter:blur(10px); }
 .forecast { background:#14161cD0; border:1px solid #ffffff24; backdrop-filter:blur(10px); }
+
+/* Live Pokhara clock and weather (bottom left), landmarks menu, tour pill. */
+.weather-chip { position:fixed; left:1rem; bottom:4.6rem; z-index:20; }
+.weather-chip summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:.55rem; padding:.55rem .95rem;
+  border-radius:99px; color:#f6f1e8; background:#14161cB3; border:1px solid #ffffff24; backdrop-filter:blur(12px);
+  font:600 .9rem/1 system-ui,sans-serif; box-shadow:0 8px 30px #0005; }
+.weather-chip summary::-webkit-details-marker { display:none; }
+.weather-chip summary span { font-size:1.05rem; }
+.weather-chip summary b { padding-left:.55rem; border-left:1px solid #ffffff40; font-weight:600; }
+main .weather-chip .option-panel, .weather-chip .option-panel { position:absolute; top:auto; right:auto; bottom:calc(100% + .5rem); left:0; max-height:none; min-width:15.5rem; padding:.85rem 1rem; border-radius:1rem; }
+.weather-chip dl { display:grid; grid-template-columns:auto 1fr; gap:.3rem .9rem; margin:.6rem 0; font-size:.82rem; }
+.weather-chip dt { opacity:.7; } .weather-chip dd { margin:0; text-align:right; }
+.weather-chip small { font-size:.72rem; opacity:.8; } .weather-chip a { color:#f5cf86; }
+.results .results-heading { display:block; padding:.5rem .75rem .2rem; font-size:.75rem; opacity:.75; }
+.results .feature { display:grid; grid-template-columns:1.8rem 1fr; align-items:center; column-gap:.4rem; }
+.results .feature span { grid-row:span 2; font-size:1.1rem; text-align:center; }
+.results .seen { color:#7fd08a; margin-right:.35rem; }
+.tour { position:fixed; top:5rem; left:50%; transform:translateX(-50%); z-index:25; border-radius:99px; padding:.5rem 1rem;
+  color:#f6f1e8; background:#14161cD0; border:1px solid #ffffff30; backdrop-filter:blur(10px); }
+.mixer .song { display:grid; gap:.2rem; } .mixer .song small { opacity:.75; font-size:.72rem; }
+.mixer .song input { font-size:.72rem; max-width:13rem; }

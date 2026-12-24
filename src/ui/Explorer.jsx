@@ -2,9 +2,11 @@ import { outfits } from '../simulation/people.js';
 import { defaults,mixer } from '../simulation/audio.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { searchPlaces } from '../geo/search.js';
-import { condition, presets } from '../weather.js';
+import { condition, presets, icon, nepali } from '../weather.js';
+import { saveSong, loadSong } from './song.js';
+import { landmarkPlaces } from '../geo/places.js';
 
-const modes = ['Explore', 'Walk', 'Drive', 'Sail', 'Fly'];
+const modes = ['Explore', 'Walk', 'Drive', 'Sail'];
 const categories = {
   Banks:/bank|atm/i,
   Streets:/road|street/i,
@@ -23,9 +25,37 @@ const categories = {
   Shopping: /shop|mall|supermarket|marketplace|grocery/i,
 };
 
+const clock=()=>new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Kathmandu',hour:'numeric',minute:'2-digit'}).format(new Date());
+const timeOf=value=>value?.slice(11,16)??'–';
+
+// Live Pokhara clock and weather, like a phone's lock screen.
+function WeatherChip({ weather }) {
+  const [now,setNow]=useState(clock);
+  useEffect(()=>{ const t=window.setInterval(()=>setNow(clock()),15000); return ()=>window.clearInterval(t); },[]);
+  return <details className="weather-chip">
+    <summary title="Pokhara right now">
+      <span aria-hidden="true">{weather?icon(weather.weather_code,weather.is_day!==0):'◷'}</span>{now}
+      {weather && <b>{Math.round(weather.temperature_2m)}°</b>}
+    </summary>
+    <div className="option-panel">
+      <strong>Pokhara now · पोखरा अहिले</strong>
+      {weather ? <dl>
+        <dt>Sky</dt><dd>{condition(weather.weather_code)} · {nepali[condition(weather.weather_code)]}</dd>
+        <dt>Feels like</dt><dd>{Math.round(weather.apparent_temperature??weather.temperature_2m)}°C</dd>
+        {Number.isFinite(weather.high) && <><dt>Today</dt><dd>{Math.round(weather.low)}° – {Math.round(weather.high)}°C</dd></>}
+        <dt>Humidity</dt><dd>{weather.relative_humidity_2m??'–'}%</dd>
+        <dt>Wind</dt><dd>{Math.round(weather.wind_speed_10m??0)} km/h</dd>
+        <dt>Rain</dt><dd>{weather.precipitation??0} mm</dd>
+        <dt>Sunrise · Sunset</dt><dd>{timeOf(weather.sunrise)} · {timeOf(weather.sunset)}</dd>
+      </dl> : <p>Live weather is unavailable right now.</p>}
+      <small>When it rains in Pokhara, it rains here too. <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a></small>
+    </div>
+  </details>;
+}
+
 const placeKey = place => place.id ?? `${place.name}:${place.coordinates.map(value => value.toFixed(4)).join(',')}`;
 
-function Search({ places, placesLoading, placesIncomplete, onSelect }) {
+function Search({ places, placesLoading, placesIncomplete, onSelect, visited, startTour }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [open, setOpen] = useState(false);
@@ -65,8 +95,16 @@ function Search({ places, placesLoading, placesIncomplete, onSelect }) {
       {open && (
         <div className="results">
           <button type="button" onClick={() => setOpen(false)}>Close results</button>
+          {!query && !category && <>
+            <small className="results-heading">Landmarks · {visited.length}/{landmarkPlaces.length} visited</small>
+            <button type="button" className="feature" onClick={()=>{ setOpen(false); document.activeElement?.blur(); startTour(); }}>
+              <span aria-hidden="true">▷</span>Take the tour<small>{landmarkPlaces.length} stops · about 3 min</small></button>
+            <button type="button" className="feature" onClick={()=>choose(landmarkPlaces[Math.floor(Math.random()*landmarkPlaces.length)])}>
+              <span aria-hidden="true">✦</span>Surprise me<small>Go to a random landmark</small></button>
+          </>}
           {results.map(place => <button type="button" key={place.id ?? `${place.name}:${place.coordinates.join(',')}`} onClick={() => choose(place)}>
-            {place.name}<small>{place.category.replaceAll('_', ' ')}{place.address?' · '+place.address:''}</small>
+            {visited.includes(place.id) && <span className="seen" title="Visited">✓</span>}{place.name}
+            <small>{place.nepali?place.nepali+' · ':''}{place.category.replaceAll('_', ' ')}{place.address?' · '+place.address:''}</small>
           </button>)}
           {!results.length && <p role="status">{placesLoading ? 'Still loading mapped places…'
             : placesIncomplete ? 'No matches in the available places.' : 'No matching places.'}</p>}
@@ -76,7 +114,7 @@ function Search({ places, placesLoading, placesIncomplete, onSelect }) {
   );
 }
 
-export function Explorer({ here, rain, ride, editCharacter, outfit, setOutfit, listener, obstacles, running, setRunning, route,directions,vehicle,setVehicle,places, placesLoading, placesIncomplete, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, hour, chooseTime, traversalReady, sceneAvailable, shareView, cameraCommand }) {
+export function Explorer({ here, rain, visited, visit, ride, editCharacter, outfit, setOutfit, listener, obstacles, running, setRunning, route,directions,vehicle,setVehicle,places, placesLoading, placesIncomplete, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, hour, chooseTime, traversalReady, sceneAvailable, shareView, cameraCommand }) {
   const [vehiclesOpen,showVehicles]=useState(false);
   useEffect(()=>{
     if(vehiclesOpen) window.dispatchEvent(new window.Event('city-pause'));
@@ -93,6 +131,20 @@ export function Explorer({ here, rain, ride, editCharacter, outfit, setOutfit, l
     window.addEventListener('keydown',dismiss);
     return ()=>window.removeEventListener('keydown',dismiss);
   },[vehiclesOpen,detail,onClose]);
+  // Guided tour: visit each landmark in turn; stops on any click in the city or Esc.
+  const [tour,setTour]=useState(-1);
+  useEffect(()=>{
+    if(tour<0) return;
+    const place=landmarkPlaces[tour];
+    visit(place.id);
+    onSelect(place);
+    const next=window.setTimeout(()=>setTour(tour+1<landmarkPlaces.length?tour+1:-1),9000);
+    const stop=event=>{ if(event.type!=='keydown'||event.key==='Escape') setTour(-1); };
+    window.addEventListener('keydown',stop);
+    const canvas=document.querySelector('canvas');
+    canvas?.addEventListener('pointerdown',stop);
+    return ()=>{ window.clearTimeout(next); window.removeEventListener('keydown',stop); canvas?.removeEventListener('pointerdown',stop); };
+  },[tour]);
   const [controlMessage, setControlMessage] = useState('');
   const [sharedUrl, setSharedUrl] = useState('');
   const [favorites, setFavorites] = useState(() => {
@@ -105,6 +157,14 @@ export function Explorer({ here, rain, ride, editCharacter, outfit, setOutfit, l
   const audio = useRef(null);
   const [levels,setLevels]=useState(defaults);
   const [muted,setMuted]=useState(false);
+  const [song,setSong]=useState('');
+  function pickSong(event){
+    const file=event.target.files?.[0];
+    if(!file) return;
+    setSong(file.name);
+    audio.current?.mix.song(URL.createObjectURL(file));
+    saveSong(file).catch(error=>console.warn('Song could not be kept on this device',error));
+  }
   const onboard=mode==='Walk' && Boolean(ride?.inside);
   useEffect(()=>{
     const apply=()=>audio.current?.mix.set(sound && !document.hidden,
@@ -161,6 +221,7 @@ export function Explorer({ here, rain, ride, editCharacter, outfit, setOutfit, l
       if (!audio.current) {
         const context = new window.AudioContext();
         audio.current = {context,mix:mixer(context,listener,obstacles)};
+        loadSong().then(file=>{ if(file){ audio.current?.mix.song(URL.createObjectURL(file)); setSong(file.name??'Your song'); } });
       }
       if (!sound) await audio.current.context.resume();
       setSound(!sound);
@@ -206,7 +267,11 @@ export function Explorer({ here, rain, ride, editCharacter, outfit, setOutfit, l
 
   return (
     <>
-      {!ride?.locked && <Search places={places} placesLoading={placesLoading} placesIncomplete={placesIncomplete} onSelect={onSelect} />}
+      {!ride?.locked && <Search places={places} placesLoading={placesLoading} placesIncomplete={placesIncomplete}
+        onSelect={place=>{ setTour(-1); if(place.nepali) visit(place.id); onSelect(place); }} visited={visited} startTour={()=>setTour(0)} />}
+      {tour>=0 && <button type="button" className="tour" onClick={()=>setTour(-1)}>
+        Tour {tour+1}/{landmarkPlaces.length} · {landmarkPlaces[tour].name} <span aria-hidden="true">■</span> Stop</button>}
+      <WeatherChip weather={weather}/>
       {detail && <aside className="place-card" aria-label={detail.name}>
         <button className="close-detail" type="button" aria-label="Close place details" onClick={onClose}>×</button>
         <small>{detail.category.replaceAll('_', ' ')}</small>
@@ -241,7 +306,7 @@ export function Explorer({ here, rain, ride, editCharacter, outfit, setOutfit, l
         <button disabled={!ride.enabled} onClick={e=>{e.currentTarget.blur();window.dispatchEvent(new window.Event('shuttle'));}}>
           {ride.enabled && <kbd>F</kbd>} {ride.action}
         </button>
-        {ride.inside && <small>Passenger · {sound?'Drag to look around · Nepali radio on':'Turn on sound for the Nepali radio'}</small>}
+        {ride.inside && <small>Passenger · {sound?'Drag to look around · '+(song?'♫ '+song:'Nepali music on'):'Turn on sound for the music'}</small>}
       </div>}
       {sceneAvailable && !ride?.locked && <nav className="mode-bar" aria-label="Traversal mode">
         {vehiclesOpen && <div className="vehicle-choices" role="group" aria-label="Select vehicle">
@@ -260,9 +325,6 @@ export function Explorer({ here, rain, ride, editCharacter, outfit, setOutfit, l
       <div className="world-options">
         {here && <span className="here" title="Current street"><svg viewBox="0 0 16 20" aria-hidden="true"><path d="M8 19s6-6.2 6-11A6 6 0 0 0 2 8c0 4.8 6 11 6 11Z"/><circle cx="8" cy="8" r="2.2"/></svg>{here}</span>}
         {rain>0 && <span className="here" title="Shower">{rain>.6?'Heavy rain · झरी':'Light rain · सिमसिमे पानी'}</span>}
-        {weather && <a className="weather" href="https://open-meteo.com/" title={`Live weather · Open-Meteo · ${weather.time} Nepal time`}>
-          {Math.round(weather.temperature_2m)}°C · {condition(weather.weather_code)}
-        </a>}
         <details className="favorites" onToggle={closeOtherOptions}>
           <summary aria-label="Saved places" title="Saved places">☆</summary>
           <div className="option-panel">
@@ -282,6 +344,8 @@ export function Explorer({ here, rain, ride, editCharacter, outfit, setOutfit, l
                 onChange={event=>setLevels({...levels,[key]:Number(event.target.value)})}/>
             </label>)}
             <button type="button" aria-pressed={muted} onClick={()=>setMuted(!muted)}>Mute microbus</button>
+            <label className="song">Bus music <small>{song||'Pick a song from this device'}</small>
+              <input type="file" accept="audio/*" onChange={pickSong}/></label>
           </div>
         </details>
         {sceneAvailable && !ride?.locked && <details onToggle={closeOtherOptions}>
@@ -321,7 +385,7 @@ export function Explorer({ here, rain, ride, editCharacter, outfit, setOutfit, l
         {mode==='Walk' ? <p className="mode-hint keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> {running?'Run':'Walk'}</span>
           <span><kbd>Shift</kbd> Run</span><span><kbd>V</kbd> First person</span><span><kbd>Click</kbd> Look</span>
           <span><kbd>F</kbd> Board bus</span><span><kbd>Esc</kbd> Menu</span></p> :
-        <p className="mode-hint">{mode === 'Walk' ? '' : mode === 'Fly' ? 'WASD move · Q/E altitude · Shift boost · Click to look' : mode === 'Drive' ? vehicle+' · W/S accelerate or reverse · A/D steer · Space brake · H horn' : 'W/S move · A/D steer'}</p>}
+        <p className="mode-hint">{mode === 'Walk' ? '' : mode === 'Drive' ? vehicle+' · W/S accelerate or reverse · A/D steer · Space brake · H horn' : 'W/S move · A/D steer'}</p>}
         <div className="movement" aria-label="Touch movement controls">
           <button type="button" aria-label="Steer left" {...hold('KeyA')}>◀</button>
           <button type="button" aria-label="Move forward" {...hold('KeyW')}>▲</button>
@@ -331,10 +395,6 @@ export function Explorer({ here, rain, ride, editCharacter, outfit, setOutfit, l
           {mode === 'Drive' && <>
             <button type="button" {...hold('Space')}>Brake</button>
             <button type="button" disabled={!sound} onClick={()=>audio.current?.mix.honk(vehicle)}>Horn</button>
-          </>}
-          {mode === 'Fly' && <>
-            <button type="button" {...hold('KeyQ')}>Descend</button>
-            <button type="button" {...hold('KeyE')}>Climb</button>
           </>}
         </div>
       </>}
