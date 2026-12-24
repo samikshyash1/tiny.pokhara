@@ -4,7 +4,7 @@ import { cameraStart, World } from './World.jsx';
 export default function Scene(props) {
   const { layers, mode } = props;
   return (
-    <Canvas frameloop={mode === 'Explore' && !layers.activity && !layers.life && !layers.rain ? 'demand' : 'always'}
+    <Canvas frameloop={mode === 'Explore' && !layers.activity && !layers.life && !props.rain ? 'demand' : 'always'}
       shadows={layers.shadows && !props.night}
       onCreated={({ gl }) => {
         gl.domElement.tabIndex = 0;

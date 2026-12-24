@@ -3,29 +3,39 @@ import { CanvasTexture, SRGBColorSpace } from 'three';
 import { frontage, roofType, styleFor } from './architecture.js';
 import { Instances } from './Instances.jsx';
 import { containsPoint } from '../geo/spatial.js';
+import { bunting } from './dressing.js';
 
-export function Sign({label,position,angle,width,height=.64}) {
+// Lakeside boards usually pair the English name with a Nepali trade line.
+const trades=[[/tea/,'चिया पसल'],[/cafe|coffee/,'क्याफे'],[/restaurant|fast_food|bakery/,'भोजनालय'],
+  [/gift|art|craft|souvenir|antiques/,'हस्तकला पसल'],[/clothes|outdoor|boutique|fabric/,'कपडा पसल'],
+  [/convenience|grocer|beverages|market|department/,'किराना पसल'],[/hairdresser|beauty/,'सैलुन'],
+  [/travel_agency/,'भ्रमण तथा पदयात्रा'],[/hotel|guest_house|hostel/,'होटल']];
+export const tradeLine=(category,label)=>/[\u0900-\u097f]/.test(label)?undefined:trades.find(([test])=>test.test(category))?.[1];
+
+export function Sign({label,sub,position,angle,width,height=.64}) {
   const map=useMemo(()=>{
     const canvas=document.createElement('canvas');
-    canvas.width=512; canvas.height=80;
+    const tall=sub?116:80;
+    canvas.width=512; canvas.height=tall;
     const ctx=canvas.getContext('2d');
-    ctx.fillStyle='#153e41'; ctx.fillRect(0,0,512,80);
-    ctx.fillStyle='#ffd592'; ctx.fillRect(0,74,512,6);
+    ctx.fillStyle='#153e41'; ctx.fillRect(0,0,512,tall);
+    ctx.fillStyle='#ffd592'; ctx.fillRect(0,tall-6,512,6);
     ctx.fillStyle='#fff6e5'; ctx.textAlign='center'; ctx.font='bold 40px system-ui';
     ctx.fillText(label,256,51,492);
+    if(sub){ctx.fillStyle='#ffd592'; ctx.font='30px system-ui'; ctx.fillText(sub,256,97,492);}
     const texture=new CanvasTexture(canvas);
     texture.colorSpace=SRGBColorSpace;
     return texture;
-  },[label]);
+  },[label,sub]);
   useEffect(()=>()=>map.dispose(),[map]);
   return <mesh position={position} rotation={[0,angle,0]}>
-    <planeGeometry args={[width,height]}/><meshBasicMaterial map={map}/>
+    <planeGeometry args={[width,sub?height*116/80:height]}/><meshBasicMaterial map={map}/>
   </mesh>;
 }
 
 export function Facades({chunks,focus,terrain,spatial,night,shadows}) {
-  const {boxes,tanks,glass,signs}=useMemo(()=>{
-    const boxes=[],tanks=[],glass=[],signs=[];
+  const {boxes,tanks,glass,signs,blooms,flags}=useMemo(()=>{
+    const boxes=[],tanks=[],glass=[],signs=[],blooms=[],flags=[];
     for (const chunk of chunks) for (const b of chunk.buildings) {
       const [px,pz]=b.rings[0][0];
       const distance=Math.hypot(px-focus[0],pz-focus[1]);
@@ -66,6 +76,18 @@ export function Facades({chunks,focus,terrain,spatial,night,shadows}) {
         const food=/cafe|restaurant|tea_shop|fast_food/.test(category);
         const grocery=/grocery|convenience|greengrocer|market/.test(category);
         const label=style.shop?.[2] || b.name || (food?'चिया घर':grocery?'किराना पसल':'');
+        if(close && /gift|art|craft|souvenir|clothes|outdoor|boutique|fabric|antiques/.test(category)){
+          // Pashmina shawls clipped under the awning and thangka panels on the piers.
+          for(let i=0;i<Math.floor(width/.7);i++){
+            const u=-width/2+.45+i*.7;
+            box(u,1.62,.62,.52,1.1,.03,['#c2266b','#e8892b','#1f9aa0','#a51c30','#6b3fa0','#d8b02a','#2f7d4f'][(hash+i)%7]);
+          }
+          for(const u of [-width/4,width/4]){
+            box(u,1.55,.2,.62,.82,.04,'#6e2619');
+            box(u,1.55,.225,.5,.68,.02,'#c99a3e');
+            box(u,1.6,.24,.24,.3,.01,'#2e4f86');
+          }
+        }
         if(b.id==='way/591829986'){
           box(0,3.55,1.9,9,.4,4,style.trim);
           for(const side of [-4,4]) box(side,1.8,3.4,.36,3.6,.36,'#ede6d6');
@@ -80,7 +102,8 @@ export function Facades({chunks,focus,terrain,spatial,night,shadows}) {
             else for(let i=-2;i<=2;i++) box(u+i*.22,1,1,.2,.21,.48,i%2?'#e47039':'#96b746');
           } else if(hash%3===0) for(let i=0;i<12;i++) box(-u,.12+i*.184,.18,width*.32,.17,.05,'#687b80');
         }
-        if (label && distance<95) signs.push({label,angle,width,position:at(0,2.78,.14),distance});
+        const sub=label && tradeLine(category+' '+(b.tags?.tourism??''),label);
+        if (label && distance<95) signs.push({label,sub,angle,width,position:at(0,sub?2.99:2.78,.14),distance});
       } else {
         box(0,1.08,.05,1.15,2.16,.12,style.trim);
         box(.39,1,.13,.08,.22,.1,'#e3bd5f');
@@ -111,12 +134,14 @@ export function Facades({chunks,focus,terrain,spatial,night,shadows}) {
           if(close && (floor+hash)%2){
             box(span*.34,base+.25,.69,.4,.37,.37,'#b15e3e');
             box(span*.34,base+.58,.69,.49,.39,.42,'#558441');
+            for(let k=0;k<4;k++) blooms.push([...at(span*.34+(k-1.5)*.12,base+.8,.69+(k%2-.5)*.14),.14,.12,.14,angle,k%2?'#f6b21b':'#f28c1c']);
             if(!retail && floor===1){
               box(0,base+1.86,.72,span,.018,.02,'#514c48');
               ['#f0d59a','#6196bc','#ec8e8b'].forEach((c,i)=>box((i-1)*.54,base+1.53,.72,.46,.66,.035,c));
             }
           }
           for(const h of [.48,.96]) box(0,base+h,.91,span,.06,.055,style.trim);
+          if(close && (hash>>>3)%4===floor%4 && span>2.5) bunting(flags,at(-span/2,base+step-.3,.9),at(span/2,base+step-.3,.9),.3);
           for(let i=0;i<=6;i++) box(span*(i/6-.5),base+.5,.91,.045,.96,.045,style.trim);
         }
       }
@@ -140,11 +165,12 @@ export function Facades({chunks,focus,terrain,spatial,night,shadows}) {
         }
       }
     }
-    return {boxes,tanks,glass,signs:signs.sort((a,b)=>a.distance-b.distance).slice(0,12)};
+    return {boxes,tanks,glass,blooms,flags,signs:signs.sort((a,b)=>a.distance-b.distance).slice(0,12)};
   },[chunks,focus,terrain,spatial,night]);
   return <>
     <Instances rows={boxes} shadows={shadows}/><Instances rows={tanks} shape="cylinder"/>
     <Instances rows={glass} glow/>
+    <Instances rows={blooms} shape="round"/><Instances rows={flags}/>
     {signs.map((sign,i)=><Sign key={i} {...sign}/>)}
   </>;
 }

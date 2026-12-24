@@ -1,6 +1,8 @@
 # Tiny Pokhara · सानो पोखरा
 
-Choose a character and outfit in the opening preview. **View → Edit character** reopens the wardrobe. The default scene opens at sunrise in Walk on Lakeside Road. Open **View** to choose **Sunrise**, **Day** or **Night**. Choosing a preset stops the accelerated cycle. Rain is optional and the live weather report is independent of the simulated sky.
+Choose a character and outfit in the opening preview. **View → Edit character** reopens the wardrobe. The wardrobe includes everyday wear and Nepali dress. Daura suruwal comes with an istakot and a dhaka topi. Saree, kurta suruwal, gunyu cholo and Gurung dress are also available. Accessories include a pote necklace, a pashmina shawl and a doko basket. A short note in English and Nepali explains each one. **Face** zooms the preview to the head. Pedestrians wear clothes that suit their gender. Older residents more often wear traditional dress and topi.
+
+The default scene opens at sunrise in Walk on Lakeside Road. Open **View** to choose **Sunrise**, **Day** or **Night**. Choosing a preset stops the accelerated cycle. **Surprise showers** is on by default. Every few minutes a shower drizzles in, pours and eases off, and most people open an umbrella. **Steady rain** keeps it raining. The live weather report is independent of the simulated sky.
 
 Use WASD and mouse or touch look, Shift to run, V to toggle first person, and Escape to dismiss menus. Drive offers a motorcycle, scooter, car and microbus. Explore supports orbit, zoom, layer controls, favorites and shared camera URLs. Existing #view links open in Explore.
 
@@ -31,11 +33,15 @@ Run `npm test`, `npm run lint` and `npm run build`. For the optional offline bro
 
 The versioned geographic snapshot is served from public/city. Missing manifests or ?legacy select the older OpenFreeMap vector loader. City and skyline elevation tiles are served locally with remote elevation fallback for the city. Weather and optional photos require network access. The View menu provides environmental controls. Disable pedestrians and traffic, rain and animation for on-demand Explore rendering.
 
-Audio is opt-in. Use ♫ for channel levels and H for the driving horn. Melodies and effects are synthesized in Web Audio. The original Nepali dialogue in public/voices was synthesized offline using eSpeak NG via scripts/voices.py.
+Sound starts when you press **Enter Pokhara**. Use **Sound on** to mute it and ♫ for channel levels and H for the driving horn. Streets carry up to three overlapping Nepali conversations attached to nearby pedestrians, quieter and muffled with distance, vendor calls near stalls and a low crowd murmur where people gather. Showers bring rain, drips and thunder, and people remark on the weather and take shelter. Inside the microbus the khalasi calls stops and passengers chat. Music, rain and effects are synthesized in Web Audio.
+
+The original Nepali dialogue in public/voices (listed in public/voices/index.json) was synthesized offline with Piper's ne_NP google medium voice by scripts/voices.py. That voice was trained on OpenSLR 43 (Google, CC BY-SA 4.0); see public/voices/README.md for attribution and how to regenerate.
+
+The cabin radio plays original tunes in a lok-geet style: madal, bansuri, a sarangi answer and a harmonium drone. To hear your own music instead while developing, put a file at local/bus-radio.mp3 and run npm run dev. The local/ folder is gitignored and only the dev server serves it, so the file is never committed or copied into dist. When present, the radio starts at a random point each time you board.
 
 ## Ride the Lakeside microbus
 
-In Walk, wait for the green shuttle at the opening location. Turn on **Sound** for the original instrumental radio. Press **F** or tap **Board microbus**. A second passenger enters first. Drag to look around inside. Press **F** to request a stop, then again to exit once the doorway is clear. If the curb is blocked en route, continue to another spot.
+In Walk, wait for the green shuttle at the opening location. Press **F** or click **Board microbus**. Mouse look releases the cursor when a ride action appears, so the button can be clicked. A second passenger enters first. Drag to look around inside while the Nepali radio plays. Press **F** to request a stop, then again to exit once the doorway is clear. If the curb is blocked en route, continue to another spot.
 
 This is a single short passenger service toward Hallan Chowk. Traffic vehicles cannot be boarded. **Drive → Microbus** uses a separate vehicle. Music plays only inside the passenger service.
 

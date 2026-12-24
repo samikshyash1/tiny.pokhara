@@ -121,6 +121,11 @@ export function Explorer({ ride, editCharacter, outfit, setOutfit, listener, obs
       window.removeEventListener('keydown',horn);
     };
   },[onboard,sound,muted,levels,mode,vehicle]);
+  // Free the cursor when a ride action appears so the button can be clicked.
+  const rideAction=ride?.enabled?ride.action:'';
+  useEffect(()=>{
+    if(rideAction && document.pointerLockElement) document.exitPointerLock();
+  },[rideAction]);
   const favorite = detail && favorites.some(place => placeKey(place) === placeKey(detail));
 
   useEffect(() => {
@@ -143,6 +148,14 @@ export function Explorer({ ride, editCharacter, outfit, setOutfit, listener, obs
     setFavorites(previous => favorite ? previous.filter(place => placeKey(place) !== placeKey(detail)) : [...previous, detail]);
   }
 
+  // Entering Pokhara is a user gesture, so the street can be heard straight away.
+  const soundOn=useRef(sound);
+  soundOn.current=sound;
+  useEffect(()=>{
+    const start=()=>{ if(!soundOn.current) toggleSound(); };
+    window.addEventListener('city-sound',start);
+    return ()=>window.removeEventListener('city-sound',start);
+  });
   async function toggleSound() {
     try {
       if (!audio.current) {
@@ -228,7 +241,7 @@ export function Explorer({ ride, editCharacter, outfit, setOutfit, listener, obs
         <button disabled={!ride.enabled} onClick={e=>{e.currentTarget.blur();window.dispatchEvent(new window.Event('shuttle'));}}>
           {ride.enabled && <kbd>F</kbd>} {ride.action}
         </button>
-        {ride.inside && <small>Passenger · {sound?'Drag to look around':'Enable sound for the radio'}</small>}
+        {ride.inside && <small>Passenger · {sound?'Drag to look around · Nepali radio on':'Turn on sound for the Nepali radio'}</small>}
       </div>}
       {sceneAvailable && !ride?.locked && <nav className="mode-bar" aria-label="Traversal mode">
         {vehiclesOpen && <div className="vehicle-choices" role="group" aria-label="Select vehicle">
@@ -297,7 +310,7 @@ export function Explorer({ ride, editCharacter, outfit, setOutfit, listener, obs
             <input type="checkbox" checked={layers[key]} onChange={event => {
               const checked = event.target.checked;
               setLayers(previous => ({ ...previous, [key]: checked }));
-            }} /> {key === 'cycle' ? 'Day / night cycle' : key==='rain'?'Rain and wet roads':key==='life'?'Pedestrians and traffic':key === 'activity' ? 'Animate clouds and water' : key[0].toUpperCase() + key.slice(1)}
+            }} /> {key === 'cycle' ? 'Day / night cycle' : key==='rain'?'Steady rain':key==='showers'?'Surprise showers':key==='life'?'Pedestrians and traffic':key === 'activity' ? 'Animate clouds and water' : key[0].toUpperCase() + key.slice(1)}
           </label>)}
           </div>
         </details>}

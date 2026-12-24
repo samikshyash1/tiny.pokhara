@@ -95,3 +95,25 @@ test('a companion crosses the threshold only after the door opens',()=>{
   }
   assert.equal(p.role,'seated');
 });
+
+import { bodywork,bodyworkLimits } from '../src/world/bodywork.js';
+import { limits } from '../src/world/anatomy.js';
+import { fleet } from '../src/simulation/traffic.js';
+test('vehicle bodywork is closed and outward and every vehicle fits the instanced meshes',()=>{
+  for(const [name,mesh] of Object.entries(bodywork)){
+    const p=mesh.attributes.position.array,index=mesh.index.array;
+    assert.ok(bodyworkLimits[name]>0 && mesh.attributes.normal.array.every(Number.isFinite),name);
+    let volume=0;
+    for(let i=0;i<index.length;i+=3){
+      const [a,b,c]=[index[i],index[i+1],index[i+2]].map(k=>[p[3*k],p[3*k+1],p[3*k+2]]);
+      volume+=a[0]*(b[1]*c[2]-b[2]*c[1])-a[1]*(b[0]*c[2]-b[2]*c[0])+a[2]*(b[0]*c[1]-b[1]*c[0]);
+    }
+    assert.ok(volume>0,name);
+  }
+  const capacity={box:114,round:52,wheel:8,lit:8,glass:16,ring:1,...limits,...bodyworkLimits};
+  for(const kind of fleet) for(const night of [false,true]){
+    const count={};
+    vehicle(shape=>{count[shape]=(count[shape]??0)+1;},{kind,seed:5,phase:0},night);
+    for(const [shape,n] of Object.entries(count)) assert.ok(n<=capacity[shape],kind+' '+shape+' '+n);
+  }
+});

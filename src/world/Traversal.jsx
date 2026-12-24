@@ -51,6 +51,7 @@ export function Traversal({ route,signals,reportRide,profile, outfit, running, o
   const lastFocus = useRef(null);
   const look = useRef({ yaw: 0, pitch: 0, pointer: null });
   const time = useRef(0);
+  const riding = useRef(false);
   const passenger=usePassenger({mode,route,terrain,spatial,signals,obstacles,reportRide,camera,look,player,onFocus,profile});
 
   useEffect(() => {
@@ -67,7 +68,8 @@ export function Traversal({ route,signals,reportRide,profile, outfit, running, o
     const mouseLook = mode === 'Walk' || mode === 'Fly';
     function startLook(event) {
       if (!mouseLook || event.button !== 0) return;
-      if (event.pointerType === 'mouse' && canvas.requestPointerLock) {
+      // Passengers drag to look so the cursor stays free for the stop and exit button.
+      if (event.pointerType === 'mouse' && canvas.requestPointerLock && !riding.current) {
         try { canvas.requestPointerLock()?.catch(() => {}); } catch { /* Drag remains available. */ }
       }
       canvas.setPointerCapture(event.pointerId);
@@ -124,7 +126,10 @@ export function Traversal({ route,signals,reportRide,profile, outfit, running, o
       target.current.copy(camera.getWorldDirection(chase.current).multiplyScalar(20).add(camera.position));
     }
     const state = location.current;
-    if(passenger.tick(dt,state,actors[0],target.current)){
+    const aboard=passenger.tick(dt,state,actors[0],target.current);
+    if(aboard && !riding.current && document.pointerLockElement===canvas) document.exitPointerLock();
+    riding.current=aboard;
+    if(aboard){
       pressed.current.clear();
       input.current.clear();
       if(firstPerson) setFirstPerson(false);
@@ -220,9 +225,24 @@ export function Traversal({ route,signals,reportRide,profile, outfit, running, o
 }
 
 export function BusSigns(){
+  // Public transport plate: white Devanagari on black.
+  const [plate]=useState(()=>{
+    const canvas=document.createElement('canvas');
+    canvas.width=256; canvas.height=80;
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#111214'; ctx.fillRect(0,0,256,80);
+    ctx.strokeStyle='#f4f1e8'; ctx.lineWidth=4; ctx.strokeRect(6,6,244,68);
+    ctx.fillStyle='#f4f1e8'; ctx.textAlign='center'; ctx.font='bold 44px system-ui';
+    ctx.fillText('ग १ ख ०४२६',128,56,226);
+    return canvas;
+  });
+  const number=(z,angle)=><mesh position={[0,z>0?.6:.62,z]} rotation={[0,angle,0]}>
+    <planeGeometry args={[.42,.126]}/>
+    <meshBasicMaterial><canvasTexture attach="map" args={[plate]} colorSpace="srgb"/></meshBasicMaterial>
+  </mesh>;
   return <>
     <Sign label="लेकसाइड • हल्लनचोक" position={[0,2.23,-2.607]} angle={Math.PI} width={1.59} height={.19}/>
-    <Sign label="LAKESIDE • पोखरा" position={[0,2.24,2.409]} angle={0} width={1.59} height={.199}/>
-    <Sign label="ग १ ख ०४२६" position={[0,.614,-2.712]} angle={Math.PI} width={.5} height={.15}/>
+    <Sign label="LAKESIDE • पोखरा" position={[0,2.41,2.29]} angle={0} width={1.5} height={.17}/>
+    {number(2.718,0)}{number(-2.643,Math.PI)}
   </>;
 }

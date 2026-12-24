@@ -23,7 +23,7 @@ export function Instances({rows,shape='box',glow=false,shadows=false}) {
   },[rows,temp]);
   if (!rows.length) return null;
   return <instancedMesh ref={mesh} args={[undefined,undefined,rows.length]} castShadow={shadows} receiveShadow={shadows}>
-    {shape==='umbrella'?<coneGeometry args={[.5,1,10]}/>:shape==='box'?<boxGeometry/>:shape==='round'?<sphereGeometry args={[.5,10,8]}/>:<cylinderGeometry args={[.5,.5,1,12]}/>}
+    {shape==='umbrella'?<coneGeometry args={[.5,1,10]}/>:shape==='torus'?<torusGeometry args={[.42,.08,6,18]}/>:shape==='box'?<boxGeometry/>:shape==='round'?<sphereGeometry args={[.5,10,8]}/>:<cylinderGeometry args={[.5,.5,1,12]}/>}
     {glow?<meshBasicMaterial/>:<meshStandardMaterial roughness={.8}/>}
   </instancedMesh>;
 }

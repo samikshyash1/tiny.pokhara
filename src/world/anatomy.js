@@ -1,4 +1,4 @@
-import { BufferGeometry,Float32BufferAttribute } from 'three';
+import { BufferGeometry,DataTexture,Float32BufferAttribute,RepeatWrapping,SRGBColorSpace } from 'three';
 
 // Sections run from bottom to top. Each gives height, width, depth and
 // forward offset in local coordinates. The skeleton supplies dimensions.
@@ -18,6 +18,13 @@ const contours={
     [-.33,.81,.86,.01],[-.23,.76,.8,.005],[-.12,.77,.84,0],
     [.06,.825,.946,-.012],[.19,.92,1,-.018],[.29,.98,.95,-.033],
     [.355,.99,.85,-.04],[.401,.89,.72,-.036],[.448,.56,.61,-.025],[.5,.31,.49,0],
+  ],
+  // Narrower waist, fuller hips and a soft bust line. Shoulders stay continuous with the sleeves.
+  figure:[
+    [-.5,.86,.88,0],[-.47,.92,.94,0],[-.4,.88,.9,.005],[-.3,.77,.8,.01],
+    [-.2,.69,.75,.012],[-.1,.71,.79,.014],[.04,.79,.92,.032],[.13,.85,1.03,.055],
+    [.21,.87,1,.045],[.29,.91,.88,-.012],[.355,.93,.8,-.03],[.401,.85,.7,-.033],
+    [.448,.55,.6,-.025],[.5,.3,.48,0],
   ],
   thigh:[
     [-.5,.52,.53,0],[-.44,.77,.74,.01],[-.33,.79,.77,.015],
@@ -84,7 +91,115 @@ function sculpt(name,rows){
   return geometry;
 }
 
-// Shared immutable geometry across wardrobe, pedestrians and passengers.
-export const anatomy=Object.fromEntries(Object.entries(contours).map(([name,rows])=>[name,sculpt(name,rows)]));
+// Average the duplicated seam column so textured lofts shade without a visible join.
+function weld(geometry,columns,count=geometry.attributes.normal.count){
+  const normal=geometry.attributes.normal;
+  for(let i=0;i+columns<=count;i+=columns){
+    const a=i,b=i+columns-1;
+    for(let k=0;k<3;k++){
+      const v=(normal.array[a*3+k]+normal.array[b*3+k])/2;
+      normal.array[a*3+k]=normal.array[b*3+k]=v;
+    }
+  }
+  return geometry;
+}
 
-export const limits={face:1,hair:1,torso:1,thigh:2,calf:2,arm:4,sleeve:2,palm:2,shoe:2,pack:4,drape:2};
+// Dhaka topi: an oval brimless cap whose crown rises towards the front and
+// folds into a shallow crease, with woven dhaka bands mapped around the wall.
+function topi(){
+  const n=32,rows=6,positions=[],uv=[],index=[],ring=n+1;
+  const crown=(x,front)=>.5-.36*(1-front)/2+.045*x;
+  for(let i=0;i<=rows;i++){
+    const f=i/rows;
+    for(let j=0;j<=n;j++){
+      const t=2*Math.PI*j/n,x=Math.sin(t),front=Math.cos(t);
+      const r=(1-.07*f*f+.025*Math.sin(Math.PI*f))/2;
+      positions.push(x*r,-.5+f*(crown(x,front)+.5),front*r);
+      uv.push(j/n*4,f*.92);
+      if(i && j<n){
+        const a=i*ring+j,b=a+1;
+        index.push(a-ring,b-ring,a,b-ring,b,a);
+      }
+    }
+  }
+  // A separate lid ring keeps the rim crisp. The centre dips into the crease.
+  const lid=positions.length/3;
+  for(let j=0;j<=n;j++){
+    const t=2*Math.PI*j/n,x=Math.sin(t),front=Math.cos(t),r=.93/2;
+    positions.push(x*r,crown(x,front),front*r);
+    uv.push(.5+x*.12,.95+front*.04);
+  }
+  positions.push(0,.25,.03);
+  uv.push(.5,.96);
+  const centre=lid+ring;
+  for(let j=0;j<n;j++) index.push(centre,lid+j,lid+j+1);
+  const geometry=new BufferGeometry();
+  geometry.setAttribute('position',new Float32BufferAttribute(positions,3));
+  geometry.setAttribute('uv',new Float32BufferAttribute(uv,2));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  return weld(geometry,ring,lid);
+}
+
+// Pote: a strand of small glass beads drooping lower at the front of the neck.
+function strand(){
+  const n=96,sides=6,positions=[],index=[];
+  for(let i=0;i<=n;i++){
+    const s=2*Math.PI*i/n,c=Math.cos(s);
+    const cx=.5*Math.sin(s),cz=.5*c,cy=-.5*((1+c)/2)**2;
+    const radius=.045*(.62+.38*Math.abs(Math.cos(s*21)));
+    for(let k=0;k<sides;k++){
+      const a=2*Math.PI*k/sides,out=Math.cos(a)*radius;
+      positions.push(cx+Math.sin(s)*out,cy+Math.sin(a)*radius,cz+c*out);
+      if(i){
+        const p=i*sides+k,q=i*sides+(k+1)%sides;
+        index.push(p-sides,q-sides,p,q-sides,q,p);
+      }
+    }
+  }
+  const geometry=new BufferGeometry();
+  geometry.setAttribute('position',new Float32BufferAttribute(positions,3));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+// Palpali dhaka: alternating red and black bands of stepped lozenges in
+// cream, saffron, green and marigold, with a faint woven grain.
+export function dhakaPixels(size=64){
+  const pixels=new Uint8Array(size*size*4);
+  const palette=[[150,24,36],[24,20,24],[236,224,200],[226,122,34],[40,116,74],[232,184,58],[70,52,120]];
+  for(let y=0;y<size;y++) for(let x=0;x<size;x++){
+    const band=Math.floor(y/16),cell=Math.floor(x/16);
+    const dx=Math.abs(x%16-7.5),dy=Math.abs(y%16-7.5);
+    const step=Math.floor(dx)+Math.floor(dy);
+    let c=band%2;
+    if(step<7) c=[2,3,4,5,6][(band*2+cell)%5];
+    if(step<5) c=1-band%2;
+    if(step<2) c=[3,5,2,4][(band+cell*3)%4];
+    if(y%16===0 || y%16===15) c=5;
+    if(y%16===1 && x%4<2) c=2;
+    const grain=((x*7+y*13)%5)*3-6+(x%2?4:-4);
+    const [r,g,b]=palette[c];
+    pixels.set([r+grain,g+grain,b+grain,255].map(v=>Math.max(0,Math.min(255,v))),(y*size+x)*4);
+  }
+  return pixels;
+}
+
+function weave(){
+  const texture=new DataTexture(dhakaPixels(),64,64);
+  texture.wrapS=texture.wrapT=RepeatWrapping;
+  texture.colorSpace=SRGBColorSpace;
+  texture.generateMipmaps=true;
+  texture.needsUpdate=true;
+  return texture;
+}
+
+// Shared immutable geometry across wardrobe, pedestrians and passengers.
+export const anatomy={
+  ...Object.fromEntries(Object.entries(contours).map(([name,rows])=>[name,sculpt(name,rows)])),
+  topi:topi(),pote:strand(),
+};
+
+export const limits={face:1,hair:1,torso:2,figure:2,thigh:2,calf:2,arm:4,sleeve:2,palm:2,shoe:2,pack:4,drape:3,topi:1,pote:1};
+export const finish={hair:{roughness:.59},topi:{map:weave(),roughness:.93},pote:{roughness:.22,metalness:.1}};

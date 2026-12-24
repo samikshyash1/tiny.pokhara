@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { anatomy,limits } from '../src/world/anatomy.js';
+import { bodyworkLimits } from '../src/world/bodywork.js';
 import { person,outfits } from '../src/simulation/people.js';
 import { vehicle } from '../src/simulation/vehicles.js';
-import { initial } from '../src/simulation/wardrobe.js';
+import { initial,choices } from '../src/simulation/wardrobe.js';
+import { sky } from '../src/simulation/sky.js';
 
 function inspect(render){
   const result={};
@@ -12,7 +14,7 @@ function inspect(render){
     (result[shape]??=[]).push(args);
   });
   for(const [name,parts] of Object.entries(result)){
-    const capacity=limits[name]??{round:51,box:114,lit:8,wheel:8}[name];
+    const capacity=limits[name]??bodyworkLimits[name]??{round:51,box:114,lit:8,wheel:8}[name];
     assert.ok(parts.length<=capacity,name+' '+parts.length+' / '+capacity);
   }
   return result;
@@ -29,11 +31,13 @@ test('shared human meshes have valid triangles and normals',()=>{
 
 test('nearby pedestrians and player outfits fit the instanced meshes',()=>{
   for(const role of ['player','walker','vendor','seated','photo','shopping','talking','tea']){
-    for(const [i,outfit] of outfits.entries()){
-      const profile=role==='player'?{...initial,outfit}:undefined;
-      const pose=inspect(draw=>person(draw,i,i*.67,0,role,{profile,outfit},true));
+    for(const [i,outfit] of outfits.entries()) for(const type of ['Boy','Girl']){
+      const profile=role==='player'?{...initial,type,outfit,hairstyle:['Braid','Long','Bun'][i%3],
+        headwear:choices.headwear[i%choices.headwear.length],accessory:choices.accessory[i%choices.accessory.length]}:undefined;
+      const pose=inspect(draw=>person(draw,i*4+(type==='Girl'?4:0),i*.67,0,role,{profile,outfit},true));
       assert.equal(pose.face.length,1);
-      assert.equal(pose.torso.length,1);
+      const torso=(pose.torso?.length??0)+(pose.figure?.length??0);
+      assert.ok(torso>=1 && torso<=2,outfit);
       assert.equal(pose.shoe.length,2);
       for(const shoe of pose.shoe) assert.ok(Math.abs(shoe[1]-shoe[4]/2)<1e-6);
     }
@@ -59,4 +63,17 @@ test('scooter and motorcycle riders articulate at knees and elbows',()=>{
     assert.equal(pose.calf.length,2);
     assert.equal(pose.shoe.length,2);
   }
+});
+
+test('pedestrians open umbrellas in a shower within the instance budget',()=>{
+  sky.rain=1;
+  try{
+    let open=0;
+    for(let seed=0;seed<64;seed++){
+      const pose=inspect(draw=>person(draw,seed,seed*.3,.8,seed%3?'walker':'player',
+        {profile:seed%3?undefined:{...initial,accessory:'Pote',hairstyle:'Braid'}},true));
+      if(pose.round.some(([,y])=>y>1.9)) open++;
+    }
+    assert.ok(open>32 && open<64);
+  }finally{sky.rain=0;}
 });

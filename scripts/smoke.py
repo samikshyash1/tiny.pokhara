@@ -37,7 +37,7 @@ with sync_playwright() as pw:
     }''')
     page.route('https://**/*',lambda route:route.abort())
     page.goto(f'http://127.0.0.1:{server.server_port}/')
-    page.get_by_role('button',name='Girl',exact=True).click()
+    page.get_by_role('button',name='Girl').click()
     page.locator('dialog canvas').wait_for()
     page.get_by_label('hairstyle',exact=False).first.select_option(label='Bob')
     page.get_by_label('fabric 3',exact=True).click()
@@ -50,7 +50,7 @@ with sync_playwright() as pw:
     page.screenshot(path='data/browser/start.png')
     def button(label):
         return page.get_by_role('button',name=label,exact=True)
-    button('Sound off').click()
+    # Entering Pokhara is the gesture that starts the street sound.
     button('Sound on').wait_for()
     assert page.evaluate('window.radioNotes') == 0
     page.get_by_text('Board microbus',exact=False).first.wait_for()

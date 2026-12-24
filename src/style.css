@@ -167,25 +167,46 @@ main:has(.place-card) .tile-status { top: 5.2rem; bottom: auto; }
   .option-panel { width:min(16rem,90vw); max-height:calc(100dvh - 10rem); }
 }
 
-.wardrobe { margin:auto; width:min(41rem,95vw); max-height:95dvh; padding:1.2rem; border-radius:1.3rem; background:var(--paper); color:var(--ink); box-shadow:var(--shadow); }
-.wardrobe::backdrop { background:linear-gradient(160deg,#144445e8,#436759d9 65%,#efbd89db); backdrop-filter:blur(8px); }
-.wardrobe small { color:#426b63; font-size:.71rem; letter-spacing:.13em; }
-.wardrobe h1 { font:normal 1.85rem Georgia,serif; margin:.25rem 0 1rem; }
+.wardrobe { --crimson:#a3122e; --himal:#1f3567; --lokta:#fbf3e3; margin:auto; width:min(46rem,95vw); max-height:95dvh; overflow:auto; padding:0 1.25rem 1.2rem; border-radius:1.3rem;
+  background:var(--lokta); color:var(--ink); box-shadow:0 30px 80px #0d103080, var(--shadow); border:0; }
+.wardrobe::before { content:""; display:block; height:.75rem; margin:0 -1.25rem .9rem; background:url('./ui/dhaka.svg') repeat-x center/auto 100%; }
+.wardrobe::backdrop { background:url('./ui/himalaya.svg') center 62%/cover no-repeat, #1c2550; }
+.wardrobe small { color:var(--crimson); font-size:.71rem; letter-spacing:.13em; }
+.wardrobe h1 { font:normal 1.85rem Georgia,serif; margin:.25rem 0 1rem; color:#20172a; }
+.wardrobe h1 span { display:block; font:500 1rem system-ui,sans-serif; color:#6b4b3a; margin-top:.15rem; }
+.wardrobe [lang="ne"] { letter-spacing:0; }
 .wardrobe-body {display:grid; grid-template-columns:1fr 1.12fr; gap:1.3rem;}
-.fitting {position:relative; background:linear-gradient(#aed4d7,#f9dec0 74%,#dfc19d); border-radius:1rem; overflow:hidden;}
-.fitting>div {position:absolute!important; inset:0 0 2rem; height:calc(100% - 2rem)!important;}
-.fitting input {position:absolute; bottom:.55rem; width:70%; left:15%; accent-color:#274c4b;}
-.wardrobe-options {display:grid; gap:.45rem; font-size:.81rem;}
+.fitting {position:relative; min-height:22rem; border-radius:1rem; overflow:hidden;
+  background:linear-gradient(#fbe7d2 0 20%, #f8d6b4 58%, #e9c39c 59%, #d9b089);}
+.fitting::before {content:""; position:absolute; inset:0; background:url('./ui/himalaya.svg') center 60%/cover; opacity:.24; mix-blend-mode:multiply;}
+.fitting>div:first-of-type {position:absolute!important; inset:0 0 2rem; height:calc(100% - 2rem)!important;}
+.fitting input {position:absolute; bottom:.55rem; width:70%; left:15%; accent-color:var(--crimson);}
+.fitting-view {position:absolute; top:.5rem; right:.5rem; display:flex; gap:.2rem; padding:.18rem; border-radius:.6rem; background:#fff8ee; box-shadow:var(--shadow);}
+.fitting-view button {min-height:1.9rem; padding:.2rem .5rem; font-size:.72rem; background:transparent;}
+.fitting-view button[aria-pressed=true] {background:var(--himal); color:white;}
+.wardrobe-options {display:grid; gap:.45rem; font-size:.81rem; align-content:start;}
 .wardrobe-options label, .wardrobe legend {text-transform:capitalize;}
-.wardrobe-options label {display:flex;align-items:center;justify-content:space-between;}
-.wardrobe select {background:#fff; border:1px solid var(--line); border-radius:.5rem; width:62%; padding:.5rem; text-transform:none;}
-.wardrobe fieldset button {min-height:0;width:1.55rem;height:1.55rem;border-radius:100%;margin:.18rem .45rem .1rem 0;padding:0;}
-.wardrobe fieldset button[aria-pressed=true] {outline:2px solid #224f46; outline-offset:2px;}
-.wardrobe .enter {margin-top:1rem;background:#214d47;color:white;width:100%;min-height:2.9rem;}
+.wardrobe-options label {display:flex;align-items:center;justify-content:space-between;gap:.5rem;}
+.wardrobe-options label > span {display:grid; line-height:1.15;}
+.wardrobe-options label small, .wardrobe legend small {font-size:.7rem; letter-spacing:0; color:#8b6a52; text-transform:none;}
+.wardrobe .time-options button {display:grid; line-height:1.1; background:#f1e4cd;}
+.wardrobe .time-options button span {font-size:.72rem; opacity:.8;}
+.wardrobe .time-options button[aria-pressed="true"] {background:var(--himal);}
+.wardrobe select {background:#fffdf8; border:1px solid #c9b08a80; border-radius:.5rem; width:64%; padding:.5rem; text-transform:none;}
+.wardrobe fieldset button {min-height:0;width:1.55rem;height:1.55rem;border-radius:100%;margin:.18rem .45rem .1rem 0;padding:0;box-shadow:inset 0 0 0 1px #0000001f;}
+.wardrobe fieldset button[aria-pressed=true] {outline:2px solid var(--crimson); outline-offset:2px;}
+.culture {margin-top:.9rem; display:grid; gap:.4rem; padding:.7rem .85rem; font-size:.79rem; line-height:1.45; border-radius:.75rem;
+  background:#fff9ef; border-left:.4rem solid; border-image:url('./ui/dhaka.svg') 0 0 0 1 / 0 0 0 .4rem repeat;}
+.culture p {margin:0;} .culture strong {color:var(--crimson); font-weight:600; margin-right:.25rem;} .culture strong span {color:#6b4b3a; font-weight:500;}
+.wardrobe .enter {margin-top:1rem;background:linear-gradient(90deg,var(--crimson),#c2283f);color:white;width:100%;min-height:3rem;
+  display:flex;justify-content:center;align-items:center;gap:.6rem;font-size:1.02rem;box-shadow:0 6px 18px #a3122e40;}
+.wardrobe .enter:hover {background:linear-gradient(90deg,#8d0f27,#ad2036);}
+.wardrobe .enter span {font-size:.85rem;opacity:.85;}
 @media(max-width:580px){
- .wardrobe {padding:.85rem;}
+ .wardrobe {padding:0 .85rem .85rem;}
+ .wardrobe::before {margin:0 -.85rem .6rem;}
  .wardrobe-body {grid-template-columns:1fr; gap:.75rem;}
- .fitting {height:clamp(11rem,29dvh,16rem);}
+ .fitting {min-height:0; height:clamp(12rem,32dvh,17rem);}
  .wardrobe-options {gap:.22rem;}
  .wardrobe h1 {font-size:1.5rem;margin-bottom:.65rem;}
 }
@@ -195,3 +216,7 @@ main:has(.place-card) .tile-status { top: 5.2rem; bottom: auto; }
 .boarding kbd {padding:.12rem .34rem;border:1px solid #bed9b9;border-radius:.25rem;}
 .boarding small {background:var(--paper);padding:.3rem .5rem;border-radius:.5rem;}
 @media(pointer:coarse){.boarding {bottom:12.8rem;}.boarding kbd{display:none;}}
+
+.forecast {position:absolute;z-index:12;top:4.6rem;left:50%;translate:-50% 0;padding:.45rem .8rem;border-radius:.6rem;
+  background:#1f2c4dE6;color:#f6efe2;font-size:.82rem;box-shadow:var(--shadow);animation:forecast 6s ease both;}
+@keyframes forecast {0%{opacity:0;translate:-50% -.4rem}8%,85%{opacity:1;translate:-50% 0}100%{opacity:0}}

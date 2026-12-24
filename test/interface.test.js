@@ -20,7 +20,7 @@ test('Explorer renders walking pace, clothing, audio channels and driving contro
     const walk=render('Walk');
     assert.match(walk,/Run pace" aria-pressed="true"/);
     assert.match(walk,/Kurta suruwal/);
-    assert.equal(walk.match(/type="range"/g).length,6);
+    assert.equal(walk.match(/type="range"/g).length,7);
     assert.match(walk,/Sunrise/);
     const driving=render('Drive');
     assert.match(driving,/Microbus · W\/S/);

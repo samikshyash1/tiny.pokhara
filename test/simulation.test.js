@@ -83,12 +83,13 @@ import { nextTrack,playlist } from '../src/simulation/music.js';
 test('microbus alternates melodies and schedules finite notes',()=>{
   for(let old=0;old<3;old++) for(const r of [0,.99]) assert.notEqual(nextTrack(old,()=>r),old);
   let notes=0;
-  const param={setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}};
-  const node={gain:param,frequency:param,connect(){return node;},start(){notes++;},stop(time){assert.ok(Number.isFinite(time));}};
-  const ctx={currentTime:0,createGain:()=>node,createOscillator:()=>node};
+  const param={value:0,setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}};
+  const node={gain:param,frequency:param,Q:param,detune:param,connect(){return node;},start(time){assert.ok(Number.isFinite(time));notes++;},stop(time){assert.ok(Number.isFinite(time));}};
+  const ctx={currentTime:0,sampleRate:100,createGain:()=>node,createOscillator:()=>node,createBiquadFilter:()=>node,createBufferSource:()=>node,
+    createBuffer:(c,length)=>({getChannelData:()=>new Float32Array(length)})};
   const tick=playlist(ctx,node);
   for(;ctx.currentTime<60;ctx.currentTime+=.08) tick();
-  assert.ok(notes>300 && notes<600);
+  assert.ok(notes>1000 && notes<4000,notes);
 });
 
 import { horn,bearing } from '../src/simulation/audio.js';

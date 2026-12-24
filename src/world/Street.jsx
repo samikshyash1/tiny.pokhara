@@ -2,8 +2,21 @@ import { phase } from '../simulation/signals.js';
 import { useMemo,useState,useEffect } from 'react';
 import { roadWidth,roadSurface } from '../geo/features.js';
 import { Instances } from './Instances.jsx';
+import { BufferGeometry,DoubleSide,Float32BufferAttribute } from 'three';
+import { dressing } from './dressing.js';
 
 export function Street({signals,spatial,chunks,focus,terrain,night,wet}) {
+  const dressed=useMemo(()=>dressing(chunks,focus,terrain,spatial),[chunks,focus,terrain,spatial]);
+  const verge=useMemo(()=>{
+    const {positions,colors}=dressed.verge;
+    if(!positions.length) return null;
+    const geometry=new BufferGeometry();
+    geometry.setAttribute('position',new Float32BufferAttribute(positions,3));
+    geometry.setAttribute('color',new Float32BufferAttribute(colors,3));
+    geometry.setAttribute('normal',new Float32BufferAttribute(positions.map((_,i)=>i%3===1?1:0),3));
+    return geometry;
+  },[dressed]);
+  useEffect(()=>()=>verge?.dispose(),[verge]);
   const {solid,light,wire,trees,lamps}=useMemo(()=>{
     const solid=[],light=[],wire=[],trees=[],lamps=[];
     const near=(x,z)=>Math.hypot(x-focus[0],z-focus[1])<210;
@@ -116,6 +129,9 @@ export function Street({signals,spatial,chunks,focus,terrain,night,wet}) {
     <SignalLights terrain={terrain} signals={signals}/>
     <Instances rows={solid}/><Instances rows={trees} shape="round"/>
     <Instances rows={wire}/><Instances rows={light} glow/>
+    {verge && <mesh geometry={verge} receiveShadow><meshStandardMaterial vertexColors roughness={1} side={DoubleSide}/></mesh>}
+    <Instances rows={dressed.solid}/><Instances rows={dressed.cables}/><Instances rows={dressed.flags}/>
+    <Instances rows={dressed.drums} shape="cylinder"/><Instances rows={dressed.coils} shape="torus"/>
     {night && lamps.slice(0,3).map((p,i)=><pointLight key={i} position={p} color="#ffca75" intensity={wet?65:45} distance={19}/>)}
   </>;
 }

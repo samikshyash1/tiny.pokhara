@@ -10,6 +10,7 @@ import { traversalStart } from './geo/traversal.js';
 import { parseView } from './geo/view.js';
 import { Explorer } from './ui/Explorer.jsx';
 import { fetchWeather, presets, isNight } from './weather.js';
+import { showerPlan } from './simulation/sky.js';
 import './style.css';
 
 const loadScene = () => import('./world/Scene.jsx');
@@ -56,7 +57,7 @@ function App() {
   const [selected, setSelected] = useState(null);
   const [mode, setMode] = useState(()=>parseView(window.location.hash)?'Explore':'Walk');
   const [weather, setWeather] = useState(null);
-  const [layers, setLayers] = useState({ buildings: true, roads: true, water: true, vegetation: true, landmarks: true, shadows: false, life:true, rain:false, cycle:false, activity: false });
+  const [layers, setLayers] = useState({ buildings: true, roads: true, water: true, vegetation: true, landmarks: true, shadows: false, life:true, rain:false, showers:true, cycle:false, activity: false });
   const obstacles = useRef([]);
   const listener = useRef(null);
   const player = useRef(null);
@@ -95,6 +96,28 @@ function App() {
     Drive: Boolean(traversalStart('Drive', spatial)),
     Sail: Boolean(traversalStart('Sail', spatial)),
   };
+  // Pokhara showers arrive with little warning: cycle drizzle, downpour and easing off.
+  const entered=Boolean(profile);
+  const [shower,setShower]=useState(0);
+  const [forecast,setForecast]=useState('');
+  useEffect(()=>{
+    if(!layers.showers || !entered){ setShower(0); return; }
+    let timer,first=true;
+    const run=(plan,i)=>{
+      if(i>=plan.length){ first=false; return run(showerPlan(),0); }
+      setShower(plan[i].level);
+      if(i===1) setForecast('A sudden shower is rolling in · पानी पर्न थाल्यो');
+      timer=window.setTimeout(()=>run(plan,i+1),plan[i].seconds*1000);
+    };
+    run(showerPlan(Math.random,first),0);
+    return ()=>window.clearTimeout(timer);
+  },[layers.showers,entered]);
+  useEffect(()=>{
+    if(!forecast) return;
+    const timer=window.setTimeout(()=>setForecast(''),6000);
+    return ()=>window.clearTimeout(timer);
+  },[forecast]);
+  const rain=layers.rain?1:layers.showers?shower:0;
   const [hour,setHour]=useState(presets.Sunrise);
   useEffect(()=>{
     if(!layers.cycle) return;
@@ -300,19 +323,20 @@ function App() {
   return (
     <main className="relative isolate h-dvh overflow-hidden" data-mode={mode}>
       {webglAvailable && (!profile || editing) && <Suspense fallback={<p className="notice">Preparing character…</p>}>
-        <Wardrobe profile={profile??undefined} editing={editing} save={value=>{setProfile(value);edit(false);}}/>
+        <Wardrobe profile={profile??undefined} editing={editing} save={value=>{if(!profile) window.dispatchEvent(new window.Event('city-sound'));setProfile(value);edit(false);}}/>
       </Suspense>}
       {terrain && profile && (
         <RenderBoundary>
           <div className="absolute inset-0" role="region" aria-label="Interactive 3D miniature of Pokhara">
             <Suspense fallback={<p className="notice" role="status">Loading the 3D scene…</p>}>
-              <Scene reportRide={reportRide} profile={profile} outfit={outfit} listener={listener} running={running} hour={hour} route={route} obstacles={obstacles} player={player} vehicle={vehicle} terrain={terrain} chunks={chunks} reset={reset} selected={selected}
+              <Scene rain={rain} reportRide={reportRide} profile={profile} outfit={outfit} listener={listener} running={running} hour={hour} route={route} obstacles={obstacles} player={player} vehicle={vehicle} terrain={terrain} chunks={chunks} reset={reset} selected={selected}
                 onSelect={choosePlace} mode={mode} layers={layers} input={input}
                 reportFocus={reportFocus} night={isNight(hour)} shareView={shareView} cameraCommand={cameraCommand} spatial={spatial} />
             </Suspense>
           </div>
         </RenderBoundary>
       )}
+      {forecast && profile && <p className="forecast" role="status">{forecast}</p>}
       {status && (
         <div className={terrain ? 'tile-status' : 'notice'} role="status">
           <p>{status}</p>
