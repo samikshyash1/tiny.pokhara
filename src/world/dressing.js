@@ -12,7 +12,7 @@ const random=(...values)=>{
 };
 
 // A sagging cable from a to b as thin boxes. Returns the curve for attachments.
-export function cable(rows,[x,y,z],[u,w,v],sag,size,tint,parts=8){
+function cable(rows,[x,y,z],[u,w,v],sag,size,tint,parts=8){
   const length=Math.hypot(u-x,v-z),yaw=Math.atan2(u-x,v-z);
   const at=t=>[x+(u-x)*t,y+(w-y)*t-4*sag*t*(1-t),z+(v-z)*t];
   if(length<.05) return at;
@@ -39,7 +39,7 @@ const mains=/primary|secondary|tertiary|minor/;
 const near=(focus,x,z,r)=>Math.hypot(x-focus[0],z-focus[1])<r;
 
 // Footprints near the focus on a fine grid, so repeated probes skip the district scan.
-export function footprints(chunks,focus,radius){
+function footprints(chunks,focus,radius){
   const cells=new Map(),list=[],key=(i,j)=>i*65536+j;
   for(const chunk of chunks) for(const building of chunk.buildings){
     const ring=building.rings[0];
@@ -213,7 +213,7 @@ export function dressing(chunks,focus,terrain,spatial){
 
 // Worn earth, dust and patchy grass between the carriageway and the facades.
 const dust=['#b3a892','#a6957c','#9b9486','#858c5f'].map(hex=>new Color(hex).toArray());
-export function verges(segments,focus,terrain,spatial,buildingAt=spatial.buildingAt){
+function verges(segments,focus,terrain,spatial,buildingAt=spatial.buildingAt){
   const positions=[],colors=[];
   // Lake and footprint tests are memoised on coarse grids; neighbouring verges share cells.
   const memo=(test,size,cache=new Map())=>(x,z)=>{

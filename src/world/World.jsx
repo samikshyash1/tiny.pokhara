@@ -22,7 +22,10 @@ import { orbitOffset, parseView, viewHash } from '../geo/view.js';
 import { clampCoordinates, project, unproject } from '../geo/projection.js';
 import { buildingGeometry, featureAtFace, ribbonGeometry, surfaceGeometry } from './chunkGeometry.js';
 import { Landmarks, modeledSites } from './Landmarks.jsx';
+import { Beacons } from './Beacons.jsx';
 import { Traversal } from './Traversal.jsx';
+import { Intro } from './Intro.jsx';
+import { SunGlare } from './SunGlare.jsx';
 import { Vegetation } from './Vegetation.jsx';
 import { createWaterMaterial, wetRoad } from './waterMaterial.js';
 import { terrainGeometry, terrainHit, terrainHaze } from './terrainGeometry.js';
@@ -334,7 +337,7 @@ function Sun({ lighting, light, terrain, focus, shadows, chunks, buildings, land
     shadow-normalBias={.85} shadow-bias={-.0002} />;
 }
 
-export function World({ rain=0, reportRide, profile, outfit, listener, running, hour,route,obstacles, reportFocus, player, vehicle, terrain, chunks, reset, selected, onSelect, mode, layers, input, night, shareView, cameraCommand, spatial }) {
+export function World({ rain=0, reportRide, profile, listener, running, hour,route,obstacles, reportFocus, player, terrain, chunks, reset, selected, onSelect, mode, layers, input, night, shareView, cameraCommand, spatial }) {
   const [detailFocus, setDetailFocus] = useState(() => {
     const view = parseView(window.location.hash);
     return view ? project(view.coordinates) : focus;
@@ -442,7 +445,8 @@ export function World({ rain=0, reportRide, profile, outfit, listener, running, 
         shadows={shadows} chunks={chunks} buildings={layers.buildings} landmarks={layers.landmarks} />
       {mode === 'Explore'
         ? <Camera terrain={terrain} reset={reset} selected={selected} onFocus={updateFocus} shareView={shareView} cameraCommand={cameraCommand} returning={traversed.current} />
-        : <Traversal route={shuttle} signals={signals} reportRide={reportRide} profile={profile} outfit={outfit} running={running} obstacles={obstacles} key={mode} player={player} vehicle={vehicle} night={night} mode={mode} terrain={terrain} spatial={spatial} input={input} onFocus={updateFocus} />}
+        : <Traversal route={shuttle} signals={signals} reportRide={reportRide} profile={profile} running={running} obstacles={obstacles} player={player} night={night} terrain={terrain} spatial={spatial} input={input} onFocus={updateFocus} />}
+      <Intro mode={mode} player={player} terrain={terrain} spatial={spatial} light={light} />
       <Terrain terrain={terrain} shadows={shadows} pick={pick} />
       {routePoints?.length>1 && <Line points={routePoints} color="#11b8da" lineWidth={4} depthTest={false} renderOrder={10}/>}
       {selection && <mesh position={[selection[0], (selected.focusHeight ?? terrain.heightAt(...selection)) + .7, selection[1]]}
@@ -452,7 +456,8 @@ export function World({ rain=0, reportRide, profile, outfit, listener, running, 
       <Mountains/>
       <Weather hour={hour} light={light} terrain={terrain} roads={roadMaterial} water={waterMaterial}
         hemisphere={hemisphere} sun={sunlight} active={layers.activity} />
-      {chunks.filter(c=>mode==='Explore'||mode==='Fly'||Math.hypot(c.center[0]-detailFocus[0],c.center[1]-detailFocus[1])<2100).map(chunk => <SurfaceChunk key={chunk.id} chunk={chunk} terrain={terrain}
+      <SunGlare light={light} terrain={terrain} spatial={spatial} player={player} />
+      {chunks.filter(c=>mode==='Explore'||Math.hypot(c.center[0]-detailFocus[0],c.center[1]-detailFocus[1])<2100).map(chunk => <SurfaceChunk key={chunk.id} chunk={chunk} terrain={terrain}
         showRoads={layers.roads} showWater={layers.water} waterMaterial={waterMaterial} roadMaterial={roadMaterial} shadows={shadows} pick={pick} />)}
       {layers.vegetation && chunks.filter(chunk => chunk.trees.length &&
         Math.hypot(chunk.center[0] - detailFocus[0], chunk.center[1] - detailFocus[1]) < 5500)
@@ -460,7 +465,7 @@ export function World({ rain=0, reportRide, profile, outfit, listener, running, 
       {layers.buildings && <group>
         {chunks.flatMap(blocksFor).map(chunk => {
           const distance = Math.hypot(chunk.center[0] - detailFocus[0], chunk.center[1] - detailFocus[1]);
-          return distance < (mode==='Explore'||mode==='Fly'?3500:750) && <Buildings key={chunk.id} chunk={chunk} terrain={terrain}
+          return distance < (mode==='Explore'?3500:750) && <Buildings key={chunk.id} chunk={chunk} terrain={terrain}
             materials={materials} showLandmarks={layers.landmarks} detailed={distance < 850} shadows={shadows} pick={pick}  />;
         })}
       </group>}
@@ -475,6 +480,7 @@ export function World({ rain=0, reportRide, profile, outfit, listener, running, 
       {layers.buildings && <Facades terrain={terrain} chunks={chunks} focus={detailFocus} spatial={spatial} night={night} shadows={shadows}/>}
       {layers.landmarks && <Grounds terrain={terrain} spatial={spatial} chunks={chunks} focus={detailFocus}/>}
       {layers.landmarks && <Landmarks terrain={terrain} select={mode === 'Explore' ? onSelect : undefined} focus={detailFocus} shadows={shadows} showPins={mode === 'Explore'} />}
+      {layers.landmarks && mode !== 'Explore' && <Beacons terrain={terrain} night={night} visible />}
     </>
   );
 }

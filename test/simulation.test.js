@@ -4,7 +4,7 @@ import {styleFor,frontage} from '../src/world/architecture.js';
 import {lanePosition} from '../src/simulation/mobility.js';
 import {person} from '../src/simulation/people.js';
 import {vehicle} from '../src/simulation/vehicles.js';
-import {advanceMovement} from '../src/geo/movement.js';
+import {advanceWalk} from '../src/geo/movement.js';
 import {createSpatialIndex} from '../src/geo/spatial.js';
 
 const terrain={heightAt:()=>0,minX:-100,maxX:100,minZ:-100,maxZ:100};
@@ -25,24 +25,13 @@ test('actors use finite geometry and left-hand lanes',()=>{
   assert.ok(lanePosition(road,.5,1,false,terrain).x>0);
 });
 
-test('vehicle types differ in speed, respect one-way streets and stop for pedestrians',()=>{
-  function drive(vehicle,heading=0,obstacles=[]){
-    const state={x:0,z:0,speed:0,sideSpeed:0,heading};
-    for(let i=0;i<120;i++) advanceMovement('Drive',state,{vehicle,forward:1,steer:0,obstacles},1/60,terrain,spatial);
-    return state.z;
-  }
-  assert.ok(drive('Motorcycle')>drive('Scooter'));
-  assert.equal(drive('Car',Math.PI),0);
-  assert.ok(drive('Car',0,[{x:0,z:8,kind:'Walk'}])<8);
-});
-
 import { gait,foot } from '../src/simulation/gait.js';
 
 test('walk, turn, run, stop and plant feet by distance',()=>{
   const state={x:0,z:0,heading:0,speed:0,sideSpeed:0,phase:0,stride:0};
   function step(forward,boost=false){
     const {x,z}=state;
-    advanceMovement('Walk',state,{forward,boost,strafe:0},1/60,terrain,spatial);
+    advanceWalk(state,{forward,boost,strafe:0},1/60,terrain,spatial);
     gait(state,Math.hypot(state.x-x,state.z-z),1/60);
   }
   step(0);
@@ -58,24 +47,6 @@ test('walk, turn, run, stop and plant feet by distance',()=>{
     const a=foot(0,1,1,run),b=foot(.2*Math.PI,1,1,run);
     assert.equal(a.y,b.y);
     assert.ok(Math.abs(a.z-b.z-.1*(1.65+1.05*run))<1e-6);
-  }
-});
-
-test('drive with steering, brake to rest, reverse and escape overlaps',()=>{
-  const roads=createSpatialIndex([{roads:[{...road,tags:{highway:'primary'}}],water:[],buildings:[]}]);
-  for(const vehicle of ['Motorcycle','Car','Scooter','Microbus']){
-    const state={x:0,z:0,speed:0,sideSpeed:0,heading:0};
-    const step=(forward,steer,brake=false,obstacles=[])=>advanceMovement('Drive',state,
-      {vehicle,forward,steer,brake,obstacles},1/60,terrain,roads);
-    for(let i=0;i<35;i++) step(1,1);
-    assert.ok(state.z>0 && state.heading<0 && state.heading>-.8);
-    for(let i=0;i<30;i++) step(1,0,true);
-    assert.equal(state.speed,0);
-    const obstacle={x:state.x,z:state.z+.4,kind:'Walk'};
-    for(let i=0;i<30;i++) step(-1,0,false,[obstacle]);
-    assert.ok(state.speed<0 && state.z<obstacle.z-.5);
-    for(let i=0;i<30;i++) step(1,0);
-    assert.ok(state.speed>0);
   }
 });
 

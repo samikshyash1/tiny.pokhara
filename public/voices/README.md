@@ -2,7 +2,8 @@
 
 The Nepali lines in this folder were written for Tiny Pokhara and synthesized offline by
 `scripts/voices.py`. `index.json` lists every clip with its kind (talk, vendor, conductor,
-passenger or rain), exchange group, order within the exchange, voice persona and text.
+passenger, rain, greet or player), cue key, exchange group, order within the exchange, voice
+persona and text. Cue keys are `kind:cue`, for example `conductor:fare` or `player:greet`.
 
 ## Voice model and licence
 

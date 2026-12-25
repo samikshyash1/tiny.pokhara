@@ -1,11 +1,14 @@
-import { outfits } from '../simulation/people.js';
 import { defaults,mixer } from '../simulation/audio.js';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Actions } from './Actions.jsx';
 import { searchPlaces } from '../geo/search.js';
 import { condition, presets, icon, nepali } from '../weather.js';
 import { saveSong, loadSong } from './song.js';
 import { landmarkPlaces } from '../geo/places.js';
-import { catchBus } from '../world/usePassenger.js';
+import { catchBus, fastForward } from '../world/usePassenger.js';
+import { rideTarget } from '../geo/rides.js';
+
+const distance=m=>m<1000?Math.round(m/10)*10+' m':(m/1000).toFixed(1)+' km';
 
 const modes = ['Walk', 'Bus'];
 const categories = {
@@ -115,7 +118,7 @@ function Search({ places, placesLoading, placesIncomplete, onSelect, visited, st
   );
 }
 
-export function Explorer({ here, rain, visited, visit, ride, editCharacter, outfit, setOutfit, listener, obstacles, running, setRunning, route,directions,places, placesLoading, placesIncomplete, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, hour, chooseTime, traversalReady, sceneAvailable, shareView, cameraCommand }) {
+export function Explorer({ here, guide, setGoal=()=>{}, rain, visited, visit, ride, listener, obstacles, running, setRunning, route,directions,places, placesLoading, placesIncomplete, detail, onSelect, onClose, mode, setMode, input, reset, layers, setLayers, weather, hour, chooseTime, walkReady=true, sceneAvailable, shareView, cameraCommand }) {
   useEffect(()=>{
     function dismiss(event) {
       if(event.key!=='Escape') return;
@@ -153,6 +156,7 @@ export function Explorer({ here, rain, visited, visit, ride, editCharacter, outf
   });
   const [sound, setSound] = useState(false);
   const audio = useRef(null);
+  const say=useCallback((key,options)=>audio.current?.mix.cue?.(key,options)??false,[]);
   const [levels,setLevels]=useState(defaults);
   const [muted,setMuted]=useState(false);
   const [song,setSong]=useState('');
@@ -289,9 +293,13 @@ export function Explorer({ here, rain, visited, visit, ride, editCharacter, outf
           : detail.heightSource === 'tileset' ? 'Rendered height from map tiles'
             : detail.heightSource === 'levels' ? 'Height estimated from floor count'
               : detail.heightSource === 'footprint' ? 'Height estimated from footprint' : 'Estimated height'} · {detail.height.toFixed(1)} m</p>}
+        {detail.nepali && <div className="go-here">
+          <button type="button" onClick={()=>{ setGoal(detail); setMode('Walk'); }}>🚶‍♀️ Walk here</button>
+          <button type="button" onClick={()=>{ setGoal(detail); catchBus(detail); setMode('Walk'); }}>🚐 Ride the microbus</button>
+        </div>}
         {directions && <div className="directions">
           <small>Route from previous position</small>
-          <div><button type="button" onClick={()=>directions('Walk')}>Walk route</button></div>
+          <div><button type="button" onClick={()=>directions()}>Walk route</button></div>
           {route && <p role="status">{route.message??(route.distance+' m · about '+route.minutes+' min. Road network only. Start and end gaps '+route.startGap+' m / '+route.endGap+' m.')}</p>}
         </div>}
         <button type="button" className="save-place" aria-pressed={Boolean(favorite)} onClick={toggleFavorite}>
@@ -301,6 +309,18 @@ export function Explorer({ here, rain, visited, visit, ride, editCharacter, outf
         <a href={`https://www.openstreetmap.org/?mlat=${detail.coordinates[1]}&mlon=${detail.coordinates[0]}#map=18/${detail.coordinates[1]}/${detail.coordinates[0]}`}
           target="_blank" rel="noreferrer">OpenStreetMap</a>
       </aside>}
+      {sceneAvailable && mode==='Walk' && <Actions ride={ride} listener={listener} actors={obstacles} say={say} visit={visit}/>}
+      {guide && !ride?.locked && <p className={'guide-chip'+(guide.arrived?' arrived':'')} role="status">
+        {guide.arrived ? <><b>You are at {guide.name}</b> <span lang="ne">{guide.nepali}</span></> :
+          <><span className="arrow" aria-hidden="true" style={{rotate:(-guide.turn)+'rad'}}>↑</span>
+            <b>{guide.name}</b> <span>{distance(guide.distance)}</span>{rideTarget(guide.id)?.note && <small>· {rideTarget(guide.id).note}</small>}</>}
+        <button type="button" aria-label="Stop guiding" onClick={()=>setGoal(null)}>×</button></p>}
+      {ride?.to && ride.inside && <p className="guide-chip riding" role="status">🚐 {ride.arrived?'Arrived':'To'} <b>{ride.to.name}</b>
+        {!ride.arrived && Number.isFinite(ride.left) && <span>{distance(ride.left)} left</span>}
+        {ride.to.stop && <small>· {ride.to.stop}</small>}
+        {ride.canFast && <button type="button" className="fast" aria-pressed={Boolean(ride.fast)}
+          onClick={e=>{e.currentTarget.blur();fastForward(!ride.fast);}}>{ride.fast?'▶ Normal':'⏩ Skip ahead'}</button>}</p>}
+      {ride?.failed && <p className="guide-chip" role="alert">{ride.action}</p>}
       {ride && <div className="boarding">
         <button disabled={!ride.enabled} onClick={e=>{e.currentTarget.blur();window.dispatchEvent(new window.Event('shuttle'));}}>
           {ride.enabled && <kbd>F</kbd>} {ride.action}
@@ -309,7 +329,7 @@ export function Explorer({ here, rain, visited, visit, ride, editCharacter, outf
       </div>}
       {sceneAvailable && !ride?.locked && <nav className="mode-bar" aria-label="Traversal mode">
         {modes.map(name => <button type="button" key={name} aria-pressed={mode==='Walk' && (name==='Bus')===Boolean(ride?.inside)}
-          disabled={traversalReady.Walk === false}
+          disabled={!walkReady}
           onClick={event => { if(name==='Bus') catchBus(); setMode('Walk'); event.currentTarget.blur(); }}>
           {name==='Bus'?<>Microbus <span lang="ne">माइक्रो</span></>:<>Walk <span lang="ne">हिँड्ने</span></>}</button>)}
       </nav>}
@@ -359,10 +379,6 @@ export function Explorer({ here, rain, visited, visit, ride, editCharacter, outf
               <button type="button" key={name} aria-pressed={!layers.cycle && hour === value}
                 onClick={() => chooseTime(value)}>{name}</button>)}
           </div>
-          <button type="button" onClick={e=>{e.currentTarget.closest('details').open=false;editCharacter();}}>Edit character</button>
-          <label>Outfit <select value={outfit} onChange={event=>setOutfit(event.target.value)}>
-            {outfits.map(item=><option key={item}>{item}</option>)}
-          </select></label>
           <button type="button" onClick={reset}>Reset view</button>
           <button type="button" disabled={mode !== 'Explore'} onClick={copyView}>Copy view link</button>
           {sharedUrl && <input type="url" className="share-link" aria-label="View link" readOnly
@@ -378,16 +394,16 @@ export function Explorer({ here, rain, visited, visit, ride, editCharacter, outf
           </div>
         </details>}
       </div>
-      {mode !== 'Explore' && !ride?.locked && <>
-        {mode==='Walk' ? <p className="mode-hint keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> {running?'Run':'Walk'}</span>
-          <span><kbd>Shift</kbd> Run</span><span><kbd>V</kbd> First person</span><span><kbd>Click</kbd> Look</span>
-          <span><kbd>B</kbd> Microbus</span><span><kbd>Esc</kbd> Menu</span></p> : null}
+      {mode==='Walk' && !ride?.locked && <>
+        <p className="mode-hint keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> {running?'Run':'Walk'}</span>
+          <span><kbd>Shift</kbd> Run</span><span><kbd>V</kbd> View</span>
+          <span><kbd>B</kbd> Microbus</span><span><kbd>N</kbd> Namaste</span><span><kbd>Esc</kbd> Menu</span></p>
         <div className="movement" aria-label="Touch movement controls">
           <button type="button" aria-label="Steer left" {...hold('KeyA')}>◀</button>
           <button type="button" aria-label="Move forward" {...hold('KeyW')}>▲</button>
           <button type="button" aria-label="Move back" {...hold('KeyS')}>▼</button>
           <button type="button" aria-label="Steer right" {...hold('KeyD')}>▶</button>
-          {mode === 'Walk' && <button type="button" aria-pressed={running} onClick={()=>setRunning(!running)}>Run</button>}
+          <button type="button" aria-pressed={running} onClick={()=>setRunning(!running)}>Run</button>
         </div>
       </>}
     </>

@@ -59,10 +59,12 @@ export function streetLife(ctx,out,random=Math.random){
   // Rendered one per update in the background, so no call waits on its first rendering.
   const queue=Object.values(sounds);
   const pick=list=>list[Math.floor(random()*list.length)];
+  // Made sounds thin out under a recorded street that already carries its own.
+  let thin=1;
   function call(kind,time,inside,{distance,pan}={}){
     const spec=life[kind],[near,far]=spec.distance;
     const d=distance??near+random()*(far-near),tone=distanceTone(d,inside);
-    const place={gain:spec.gain*tone.gain,cutoff:Math.min(tone.cutoff,spec.walls??16000),pan:pan??random()*1.7-.85};
+    const place={gain:spec.gain*tone.gain*thin,cutoff:Math.min(tone.cutoff,spec.walls??16000),pan:pan??random()*1.7-.85};
     const play=(buffer,at,rate=1,gain=1)=>shot(ctx,out,buffer,{at,rate,gain:place.gain*gain,pan:place.pan,cutoff:place.cutoff});
     if(kind==='crow'){
       // Two to four "kaa", the same bird each time; now and then another answers from elsewhere.
@@ -91,8 +93,9 @@ export function streetLife(ctx,out,random=Math.random){
     } else play(pick(sounds[kind]()),time,.94+random()*.12);
   }
   const next={};
-  return (ear,inside=false)=>{
+  return (ear,inside=false,level=1)=>{
     const now=ctx.currentTime,rain=Math.max(0,Math.min(1,ear.rain??0));
+    thin=level;
     queue.shift()?.();
     for(const kind of Object.keys(life)){
       if(next[kind]===undefined){next[kind]=now+2+random()*life[kind].every[0];continue;}
@@ -106,9 +109,18 @@ export function streetLife(ctx,out,random=Math.random){
 export function atmosphere(ctx,channels,random=Math.random){
   const noise=whiteNoise(ctx,3);
   const street=streetLife(ctx,channels.Environment,random);
-  function wash(out,center,length,volume,delay=0){
+  // Recorded beds sit behind one lowpass per channel, closed down when heard from the cabin.
+  const walls={};
+  for(const name of new Set(Object.values(beds).map(bed=>bed.channel))){
+    walls[name]=ctx.createBiquadFilter();
+    walls[name].type='lowpass';
+    walls[name].frequency.value=16000;
+    walls[name].connect(channels[name]);
+  }
+  const recorded=Object.fromEntries(Object.entries(beds).map(([name,bed])=>[name,recordedBed(ctx,walls[bed.channel],bed.file,random)]));
+  function wash(out,center,length,volume){
     const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
-    const t=ctx.currentTime+delay;
+    const t=ctx.currentTime;
     source.buffer=noise;
     filter.type='lowpass';
     filter.frequency.setValueAtTime(center,t);
@@ -119,17 +131,25 @@ export function atmosphere(ctx,channels,random=Math.random){
     source.connect(filter).connect(gain).connect(out);
     source.start(t,Math.random()*(3-length),length);
   }
-  // Only a soft, low lap of water near the shore; no broadband wind or market hiss.
+  // A soft, low lap of water near the shore, quieter once the recorded shore is playing.
   let wave=0;
-  return (ear,inside=false)=>{
-    const t=ctx.currentTime;
-    street(ear,inside);
+  const update=(ear,inside=false,{people=0,traffic=0}={})=>{
+    const t=ctx.currentTime,levels=bedLevels({people,traffic,lake:ear.lake,rain:ear.rain,inside});
+    for(const [name,bed] of Object.entries(recorded)) bed.update(levels[name]*beds[name].gain);
+    for(const filter of Object.values(walls)) filter.frequency.setTargetAtTime(inside?750:16000,t,.15);
+    // The street recording already has its own birds, dogs and bells; thin out the made ones.
+    const live=recorded.street.failed?0:levels.street;
+    street(ear,inside,1-.4*Math.min(1,live*1.5));
     if(ear.lake && !inside && t>=wave){
       wave=t+2.1+Math.random()*1.6;
-      wash(channels.Environment,420+Math.random()*120,2.4,.05);
-      if(ear.kind==='Sail') wash(channels.Environment,700,1.2,.04,.5);
+      const shore=recorded.lake.failed?1:.35;
+      wash(channels.Environment,420+Math.random()*120,2.4,.05*shore);
     }
   };
+  // Muted or hidden: release the players at once; they resume when heard again.
+  update.pause=()=>{for(const bed of Object.values(recorded)){bed.level.gain.value=0;bed.pause();}};
+  update.stop=()=>{for(const bed of Object.values(recorded)) bed.stop();};
+  return update;
 }
 
 // A shower: a soft patter bed with only a little hiss, plus individual drops, drips and gutter
@@ -245,4 +265,92 @@ export function thunder(ctx,out,delay,{inside=false,random=Math.random,rumble,cr
   source.connect(floor).connect(filter).connect(gain).connect(out);
   source.start(t,random()*2,length+.05);
   return t;
+}
+
+// ---- Recorded beds ------------------------------------------------------------------------------
+
+// Field recordings looped quietly under the procedural layers (credits in public/audio/README.md).
+// street: a Nepali city street with scooters, horns, bicycle bells and passers-by talking.
+// bazaar: an evening market with traders, temple-goers and children; the crowd walla.
+// lake: small waves lapping a pebble shore.
+export const beds={
+  street:{file:'/audio/ambience/street.mp3',channel:'Environment',gain:1.5},
+  bazaar:{file:'/audio/ambience/bazaar.mp3',channel:'Crowd',gain:.32},
+  lake:{file:'/audio/ambience/lake.mp3',channel:'Environment',gain:1.7},
+};
+
+// How loud each bed should be for a listener, 0 to 1. The street bed keeps a low city hum and
+// grows with traffic; the market walla follows how many people are within earshot; by the water
+// the lapping takes over and the town recedes. Rain sends people under the eaves and masks the
+// rest; inside the microbus everything is further away.
+export function bedLevels({people=0,traffic=0,lake=false,rain=0,inside=false}={}){
+  const crowd=Math.max(0,Math.min(1,(people-1)/12))**.8,roads=Math.max(0,Math.min(1,traffic/3));
+  const shower=Math.max(0,Math.min(1,rain)),walls=inside?.45:1;
+  return {
+    street:(lake?.3:1)*(.3+.45*roads+.25*crowd)*(1-.55*shower)*walls,
+    bazaar:crowd*(1-.75*shower)*walls,
+    lake:lake && !inside?1-.5*shower:0,
+  };
+}
+
+// One looping recording streamed by two media elements. Shortly before the playing one ends the
+// other starts from the top and the two crossfade, so the loop never clicks or gaps. Elements
+// pause after a few seconds at zero and resume, from a random point, when needed again.
+export function recordedBed(ctx,out,url,random=Math.random,fade=4){
+  const level=ctx.createGain();
+  level.gain.value=0;
+  level.connect(out);
+  const idle={level,update(){},pause(){},stop(){}};
+  if(typeof window==='undefined' || typeof window.Audio!=='function' || !ctx.createMediaElementSource) return idle;
+  const decks=[0,1].map(()=>{
+    const element=new window.Audio(),gain=ctx.createGain();
+    element.preload='none';
+    gain.gain.value=0;
+    ctx.createMediaElementSource(element).connect(gain).connect(level);
+    element.addEventListener('error',()=>{bed.failed=Boolean(element.getAttribute('src'));});
+    return {element,gain};
+  });
+  let live=null,heard=0;
+  function start(deck,offset){
+    const now=ctx.currentTime,{element,gain}=deck;
+    if(!element.getAttribute('src')){element.src=url;element.preload='auto';}
+    const seek=()=>{element.currentTime=offset(element.duration);};
+    if(Number.isFinite(element.duration)) seek(); else element.addEventListener('loadedmetadata',seek,{once:true});
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setValueAtTime(gain.gain.value,now);
+    gain.gain.linearRampToValueAtTime(1,now+fade);
+    element.play().catch(error=>{if(error?.name!=='AbortError') bed.failed=true;});
+    live=deck;
+  }
+  const bed={
+    level,failed:false,
+    update(target){
+      const now=ctx.currentTime;
+      level.gain.setTargetAtTime(target,now,1.2);
+      if(bed.failed) return;
+      if(target>.005) heard=now;
+      else if(live && now-heard>6) return bed.pause();
+      if(!live){
+        if(target>.005) start(decks[0],d=>Number.isFinite(d)?random()*Math.max(0,d-fade*3):0);
+        return;
+      }
+      const {element}=live;
+      if(Number.isFinite(element.duration) && element.currentTime>element.duration-fade-.3){
+        const old=live;
+        old.gain.gain.cancelScheduledValues(now);
+        old.gain.gain.setValueAtTime(old.gain.gain.value,now);
+        old.gain.gain.linearRampToValueAtTime(0,now+fade);
+        start(decks[decks.indexOf(old)^1],()=>0);
+      }
+    },
+    pause(){
+      for(const deck of decks) deck.element.pause();
+      live=null;
+    },
+    stop(){
+      bed.pause();
+      for(const deck of decks) deck.element.removeAttribute('src');
+    },
+  };
+  return bed;
 }

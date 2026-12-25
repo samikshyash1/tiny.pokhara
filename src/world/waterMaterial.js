@@ -2,7 +2,7 @@ import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandar
 
 // Shared by the lake and wet roads: raindrop ring ripples as a surface slope, one ring per cell
 // per layer so it costs a few hashes per pixel, faded out where the cells shrink below a pixel.
-export const rippleGlsl = `
+const rippleGlsl = `
   float rainHash(vec2 p) {
     vec3 q = fract(p.xyx * vec3(.1031, .1030, .0973));
     q += dot(q, q.yzx + 33.33);
@@ -65,6 +65,8 @@ export function createWaterMaterial() {
       '#include <project_vertex>\n  vRainWorld = (modelMatrix * vec4(transformed, 1.)).xyz;');
     shader.fragmentShader = `uniform vec3 skyTint;\nuniform float rainAmount, rainTime;\nvarying vec3 vRainWorld;\n${rippleGlsl}\n`
       + shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      // Fade the tiled ripple normal with distance so the lake does not alias into a checkerboard.
+      normal = normalize(mix(normal, nonPerturbedNormal, smoothstep(40., 260., length(vViewPosition))));
       vec2 dimples = rainRipples(vRainWorld.xz * 1.6, rainTime, rainAmount);
       normal = normalize(normal + mat3(viewMatrix) * vec3(-dimples.x, 0., -dimples.y) * .55);
       `).replace('#include <opaque_fragment>', `

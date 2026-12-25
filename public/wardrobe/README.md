@@ -1,4 +1,4 @@
-# Wardrobe backdrop
+# Start screen backdrop
 
 `phewa.webp` is a resized WebP copy of **"Colours on Phewa Lake"** by Arna Bhattacharya,
 https://commons.wikimedia.org/wiki/File:Colours_on_Phewa_Lake.jpg, licensed under

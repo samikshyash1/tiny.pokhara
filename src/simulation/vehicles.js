@@ -119,8 +119,8 @@ export function vehicle(emit,actor,night) {
   }
   // Rider: helmet on, jacket, knees to the tank or feet on the floorboard.
   const lean=Math.min(.14,Math.abs(actor.speed??0)*.008);
-  const jacket=actor.profile?.fabric??jackets[(seed>>>2)%jackets.length];
-  const pants=jeans[(seed>>>3)%jeans.length],skin=actor.profile?.skin??skins[seed%skins.length];
+  const jacket=jackets[(seed>>>2)%jackets.length];
+  const pants=jeans[(seed>>>3)%jeans.length],skin=skins[seed%skins.length];
   const pitch=(scooter?.05:.26)+lean,hipY=scooter?.95:.97,hipZ=scooter?-.3:-.3;
   const neckY=hipY+.52*Math.cos(pitch),neckZ=hipZ+.52*Math.sin(pitch);
   draw('torso',0,hipY+.27*Math.cos(pitch),hipZ+.27*Math.sin(pitch),.43,.59,.27,jacket,pitch);

@@ -3,7 +3,7 @@ import { openingFocus } from './config.js';
 const tourism = 'https://tourism.pokharamun.gov.np/packages/cluster';
 const lakes = 'https://ntb.gov.np/phewa-%26-cluster-of-9-lakes';
 
-export const landmarks = [
+const landmarks = [
   ['way/591829986','Manipal Teaching Hospital','Hospital',[83.99738590717956,28.2359914],'Mapped main building. Entrance and architectural details are illustrative.','https://www.openstreetmap.org/way/591829986'],
   ['way/503311491','Basundhara Park','Park',[83.96495441557364,28.2030436],'Mapped park and paths with illustrative planting and seating.','https://www.openstreetmap.org/way/503311491'],
   ['lakeside', 'Lakeside Road', 'Waterfront', openingFocus, 'Baidam runs along the eastern shore of Phewa Lake.', lakes],

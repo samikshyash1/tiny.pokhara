@@ -1,4 +1,4 @@
-import { rememberCharacter } from './simulation/wardrobe.js';
+import { playerLook } from './simulation/wardrobe.js';
 import { activeTiles, loadRecord, snapshot } from './geo/dataset.js';
 import { openingFocus } from './geo/config.js';
 import { unproject,project } from './geo/projection.js';
@@ -6,7 +6,7 @@ import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, use
 import { createRoot } from 'react-dom/client';
 import { createTerrain } from './geo/terrain.js';
 import { createSpatialIndex } from './geo/spatial.js';
-import { traversalStart } from './geo/traversal.js';
+import { walkStart } from './geo/traversal.js';
 import { parseView } from './geo/view.js';
 import { Explorer } from './ui/Explorer.jsx';
 import { fetchWeather, presets, isNight, liveRain, tripTimes, pokharaHour } from './weather.js';
@@ -17,7 +17,9 @@ import './style.css';
 
 const loadScene = () => import('./world/Scene.jsx');
 const Scene = lazy(loadScene);
-const Wardrobe=lazy(()=>import('./ui/Wardrobe.jsx'));
+const Start=lazy(()=>import('./ui/Start.jsx'));
+// One traveller for now: a woman in Nepali cultural dress.
+const traveller=playerLook;
 
 const webglAvailable = (() => {
   const gl = document.createElement('canvas').getContext('webgl2');
@@ -64,14 +66,11 @@ function App() {
   const listener = useRef(null);
   const player = useRef(null);
   const [profile,setProfile]=useState(null);
-  useEffect(()=>{
-    if(profile) rememberCharacter(profile);
-  },[profile]);
-  const [editing,edit]=useState(false);
-  const outfit=profile?.outfit??'T-shirt';
+  // The destination picked on the start screen; the guide chip points to it while walking.
+  const [goal,setGoal]=useState(null);
+  const [guide,setGuide]=useState(null);
   const [ride,reportRide]=useState(null);
   const [running,setRunning] = useState(false);
-  const vehicle='Car';
   const input = useRef(new Set());
   const shareView = useRef(null);
   const cameraCommand = useRef(null);
@@ -87,17 +86,13 @@ function App() {
     requestArea.current?.();
   }, []);
   useEffect(()=>{
-    world.current.overview=mode==='Explore'||mode==='Fly';
+    world.current.overview=mode==='Explore';
     requestArea.current?.();
   },[mode]);
   const fallbackPlaces = useMemo(() => chunks.flatMap(chunk => chunk.places), [chunks]);
   const places = catalog ?? fallbackPlaces;
-  const walkStart = traversalStart('Walk', spatial);
-  const traversalReady = {
-    Walk: spatial.covered(walkStart.x, walkStart.z),
-    Drive: Boolean(traversalStart('Drive', spatial)),
-    Sail: Boolean(traversalStart('Sail', spatial)),
-  };
+  const opening = walkStart(spatial);
+  const walkReady = spatial.covered(opening.x, opening.z);
   // Pokhara showers arrive with little warning: cycle drizzle, downpour and easing off.
   const entered=Boolean(profile);
   const [shower,setShower]=useState(0);
@@ -137,13 +132,22 @@ function App() {
       const p=player.current;
       const road=p && spatial.nearestRoad(p.x,p.z,45,true,'Walk')?.road;
       setHere(road?.name ?? '');
+      if(p && goal){
+        const [x,z]=project(goal.coordinates);
+        const distance=Math.hypot(x-p.x,z-p.z);
+        if(distance<Math.max(60,(goal.radius??0)*2.5)){ setGuide({...goal,arrived:true}); }
+        else {
+          const turn=Math.atan2(x-p.x,z-p.z)-p.heading;
+          setGuide({...goal,distance,turn:Math.atan2(Math.sin(turn),Math.cos(turn))});
+        }
+      } else setGuide(null);
       if(p) for(const place of landmarkPlaces){
         const [x,z]=project(place.coordinates);
         if(Math.hypot(p.x-x,p.z-z)<Math.max(70,(place.radius??0)*3)) visit(place.id);
       }
     },1500);
     return ()=>window.clearInterval(timer);
-  },[mode,spatial,visit]);
+  },[mode,spatial,visit,goal]);
   const [hour,setHour]=useState(presets.Sunrise);
   useEffect(()=>{
     if(!layers.cycle) return;
@@ -177,7 +181,7 @@ function App() {
     setDetail(null);
   }, []);
   useEffect(()=>()=>{ router.current?.terminate(); router.current=null; },[version]);
-  function directions(mode) {
+  function directions() {
     if(!version||!detail) return;
     const worker=router.current??=new Worker(new URL('./geo/route.worker.js',import.meta.url),{type:'module'});
     setRoute({message:'Finding a route…'});
@@ -185,7 +189,7 @@ function App() {
       if(data.id===routeId.current) setRoute(data.result??{message:data.error?'Network data unavailable.':'No connected mapped route nearby.'});
     };
     worker.onerror=()=>setRoute({message:'Routing unavailable.'});
-    worker.postMessage({id:++routeId.current,from:routeOrigin.current,to:project(detail.coordinates),mode,version});
+    worker.postMessage({id:++routeId.current,from:routeOrigin.current,to:project(detail.coordinates),version});
   }
   function resetCamera() {
     routeId.current++;
@@ -348,21 +352,21 @@ function App() {
 
   return (
     <main className="relative isolate h-dvh overflow-hidden" data-mode={mode}>
-      {webglAvailable && (!profile || editing) && <Suspense fallback={<p className="notice">Preparing character…</p>}>
-        <Wardrobe profile={profile??undefined} editing={editing} save={(value,trip)=>{
-          if(!profile) window.dispatchEvent(new window.Event('city-sound'));
-          if(trip){
-            const preset=tripTimes.find(([name])=>name===trip.time)?.[2];
-            chooseTime(preset ?? pokharaHour());
-            if(trip.go==='Microbus'){ catchBus(); changeMode('Walk'); }
-          }
-          setProfile(value);edit(false);}}/>
+      {webglAvailable && !profile && <Suspense fallback={<p className="notice">Preparing Pokhara…</p>}>
+        <Start ready={Boolean(terrain)} start={({place,time})=>{
+          window.dispatchEvent(new window.Event('city-sound'));
+          const preset=tripTimes.find(([name])=>name===time)?.[2];
+          chooseTime(preset ?? pokharaHour());
+          changeMode('Walk');
+          setGoal(place??null);
+          if(place) catchBus(place);
+          setProfile(traveller);}}/>
       </Suspense>}
       {terrain && profile && (
         <RenderBoundary>
           <div className="absolute inset-0" role="region" aria-label="Interactive 3D miniature of Pokhara">
             <Suspense fallback={<p className="notice" role="status">Loading the 3D scene…</p>}>
-              <Scene rain={rain} reportRide={reportRide} profile={profile} outfit={outfit} listener={listener} running={running} hour={hour} route={route} obstacles={obstacles} player={player} vehicle={vehicle} terrain={terrain} chunks={chunks} reset={reset} selected={selected}
+              <Scene rain={rain} reportRide={reportRide} profile={profile} listener={listener} running={running} hour={hour} route={route} obstacles={obstacles} player={player} terrain={terrain} chunks={chunks} reset={reset} selected={selected}
                 onSelect={choosePlace} mode={mode} layers={layers} input={input}
                 reportFocus={reportFocus} night={isNight(hour)} shareView={shareView} cameraCommand={cameraCommand} spatial={spatial} />
             </Suspense>
@@ -376,9 +380,9 @@ function App() {
           {retryAvailable && <button type="button" onClick={retry}>Retry</button>}
         </div>
       )}
-      <Explorer here={here} rain={rain} visited={visited} visit={visit} ride={ride} outfit={outfit} editCharacter={()=>edit(true)} setOutfit={value=>setProfile({...profile,outfit:value})} listener={listener} obstacles={obstacles} running={running} setRunning={setRunning} route={route} directions={version?directions:null} places={places} placesLoading={placesLoading} placesIncomplete={placesIncomplete} detail={detail} onSelect={choosePlace} onClose={() => { routeId.current++;setRoute(null);setDetail(null); setSelected(null); }}
+      <Explorer here={here} guide={guide} setGoal={setGoal} rain={rain} visited={visited} visit={visit} ride={ride} listener={listener} obstacles={obstacles} running={running} setRunning={setRunning} route={route} directions={version?directions:null} places={places} placesLoading={placesLoading} placesIncomplete={placesIncomplete} detail={detail} onSelect={choosePlace} onClose={() => { routeId.current++;setRoute(null);setDetail(null); setSelected(null); }}
         mode={mode} setMode={changeMode} input={input} reset={resetCamera} layers={layers} setLayers={setLayers}
-        weather={weather} hour={hour} chooseTime={chooseTime} traversalReady={traversalReady} sceneAvailable={Boolean(terrain)} shareView={shareView} cameraCommand={cameraCommand} />
+        weather={weather} hour={hour} chooseTime={chooseTime} walkReady={walkReady} sceneAvailable={Boolean(terrain)} shareView={shareView} cameraCommand={cameraCommand} />
       <Credits local={Boolean(version)} />
     </main>
   );
@@ -402,6 +406,11 @@ function Credits({local}){
       <a href="https://mapterhorn.com/attribution/">Mapterhorn elevation sources</a>
       <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Tilezen fallback</a>
       <a href="https://open-meteo.com/">Weather by Open-Meteo</a>
+      <a href="https://commons.wikimedia.org/wiki/File:Colours_on_Phewa_Lake.jpg">“Colours on Phewa Lake” · Arna Bhattacharya, CC BY-SA 4.0</a>
+      <a href="https://huggingface.co/rhasspy/piper-voices">Nepali voices · Piper, OpenSLR 43, CC BY-SA 4.0</a>
+      <a href="https://freesound.org/s/385127/">Street ambience · YleArkisto, CC BY 4.0</a>
+      <a href="https://freesound.org/s/176025/">Bazaar ambience · LukeIRL, CC BY 4.0</a>
+      <a href="/audio/README.md">Music and other sounds · Freesound, CC0</a>
     </div>}
     <button type="button" aria-label="Map information and credits" aria-expanded={expanded}
       onClick={()=>{setInitial(false);setExpanded(v=>!v);}}>ⓘ</button>

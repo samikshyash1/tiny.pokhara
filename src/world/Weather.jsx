@@ -212,7 +212,7 @@ const shader = (vertexShader, fragmentShader, uniforms, extra) => new ShaderMate
   vertexShader, fragmentShader, uniforms, transparent: true, depthWrite: false, ...extra,
 });
 
-export function Rain({ weather, light, terrain }) {
+function Rain({ weather, light, terrain }) {
   const streaks = useRef(null), splashes = useRef(null), veils = useRef(null);
   const count = useMemo(() => globalThis.matchMedia?.('(pointer: coarse)').matches ? 7000 : 14000, []);
   const state = useMemo(() => ({ drop: 0, travel: new Vector3(), wind: new Vector3(), tint: new Color(),

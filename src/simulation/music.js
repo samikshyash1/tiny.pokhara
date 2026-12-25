@@ -70,9 +70,9 @@ function compile(song){
 }
 const compiled=songs.map(compile);
 
-export function nextTrack(previous,random=Math.random){
-  return previous<0 ? Math.floor(random()*songs.length) :
-    (previous+1+Math.floor(random()*(songs.length-1)))%songs.length;
+export function nextTrack(previous,random=Math.random,count=songs.length){
+  if(count<2) return 0;
+  return previous<0 ? Math.floor(random()*count) : (previous+1+Math.floor(random()*(count-1)))%count;
 }
 
 export function note(ctx,out,time,freq,duration,volume,type='sine',end=freq){
@@ -88,7 +88,7 @@ export function note(ctx,out,time,freq,duration,volume,type='sine',end=freq){
   osc.stop(time+duration+.01);
 }
 
-export function band(ctx,out){
+function band(ctx,out){
   const noise=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate),data=noise.getChannelData(0);
   for(let i=0;i<data.length;i++) data[i]=Math.random()*2-1;
   // A soft fundamental with weak upper partials, close to a bamboo flute's spectrum.
@@ -209,4 +209,64 @@ export function playlist(ctx,out,random=Math.random){
       if(end<horizon){track=nextTrack(track,random);position=0;start=Math.max(now,end);}
     }
   };
+}
+
+// Recorded Nepali music for the cabin radio: openly licensed field recordings, credited in
+// public/audio/README.md. Used when there is no personal song, before the made-up tunes above.
+export const recordings=[
+  {file:'/audio/music/village-song.mp3',title:'Nepali Village Song',author:'dkaufman'},
+  {file:'/audio/music/flute-procession.mp3',title:'Wedding',author:'__O'},
+  {file:'/audio/music/evening-song.mp3',title:'God Singing',author:'__O'},
+  {file:'/audio/music/street-sarangi.mp3',title:'Sarangi',author:'captainnoone'},
+];
+
+// A shuffled playlist of the recordings through one media element. Boarding joins the first song
+// somewhere in the middle, like a radio already playing; later boardings carry on where it left
+// off. If a file cannot be loaded the playlist reports itself unavailable.
+export function recordedRadio(ctx,out,random=Math.random,tracks=recordings){
+  if(typeof window==='undefined' || typeof window.Audio!=='function' || !ctx.createMediaElementSource || !tracks.length) return null;
+  const element=new window.Audio(),gain=ctx.createGain();
+  element.preload='none';
+  gain.gain.value=0;
+  ctx.createMediaElementSource(element).connect(gain).connect(out);
+  let track=-1,timer=0,playing=false,joined=false;
+  const radio={available:true,element};
+  function load(){
+    track=nextTrack(track,random,tracks.length);
+    element.src=tracks[track].file;
+    element.preload='auto';
+  }
+  element.addEventListener('ended',()=>{
+    window.clearTimeout(timer);
+    // A short pause between songs, then the next one.
+    timer=window.setTimeout(()=>{load();if(playing) element.play().catch(()=>{});},1400+random()*1200);
+  });
+  element.addEventListener('error',()=>{if(element.getAttribute('src')) radio.available=false;});
+  radio.play=()=>{
+    window.clearTimeout(radio.fadeTimer);
+    playing=true;
+    if(track<0) load();
+    if(!joined){
+      joined=true;
+      const jump=()=>{element.currentTime=random()*element.duration*.6;};
+      if(Number.isFinite(element.duration)) jump(); else element.addEventListener('loadedmetadata',jump,{once:true});
+    }
+    gain.gain.setTargetAtTime(1,ctx.currentTime,.25);
+    if(element.paused && !element.ended) element.play().catch(error=>{if(error?.name!=='AbortError') radio.available=false;});
+  };
+  radio.pause=()=>{
+    if(!playing) return;
+    playing=false;
+    gain.gain.setTargetAtTime(0,ctx.currentTime,.06);
+    window.clearTimeout(radio.fadeTimer);
+    radio.fadeTimer=window.setTimeout(()=>element.pause(),320);
+  };
+  radio.stop=()=>{
+    playing=false;
+    window.clearTimeout(timer);
+    window.clearTimeout(radio.fadeTimer);
+    element.pause();
+    element.removeAttribute('src');
+  };
+  return radio;
 }

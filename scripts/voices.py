@@ -14,6 +14,8 @@ Then regenerate public/voices/*.mp3 and public/voices/index.json from the reposi
     in p.buildEnv{name="voices";ignoreCollisions=true;paths=[p.piper-tts p.ffmpeg
     (p.python3.withPackages(q:[q.pyworld q.numpy]))];}' -c python3 scripts/voices.py ~/.cache/piper/ne_NP-google-medium.onnx
 
+Add --keep to render only lines that are not in index.json yet and keep every existing take.
+
 The dataset voices are all women. Men, grandparents, children and the khalasi are made by
 resynthesizing a Piper speaker with WORLD (pyworld): the pitch contour is scaled and the
 spectral envelope is warped to a longer or shorter vocal tract, so intonation stays natural.
@@ -43,9 +45,11 @@ PEOPLE = {
     'o': [(16, .5, .86, 1.15), (8, .52, .85, 1.12)],
     'k': [(2, 1.2, 1.1, .96), (11, 1.24, 1.12, .94), (9, 1.18, 1.09, .97)],
     'c': [(9, .63, .9, .86)],
+    # p is the player, a young woman: one voice for every line she says.
+    'p': [(5, 1.03, 1.01, .98)],
 }
 
-# (kind, speakers per line, lines[, cabin cue]). Each speaker label keeps one voice through its exchange.
+# (kind, speakers per line, lines[, cue]). Each speaker label keeps one voice through its exchange.
 GROUPS = [
     ('talk', 'f1 f2 f1', ['नमस्ते दिदी, सन्चै हुनुहुन्छ?', 'सन्चै छु बहिनी, तिमीलाई कस्तो छ?', 'ठिकै छ, अफिस जाँदै थिएँ।']),
     ('talk', 'm1 m2 m1', ['ओ साहुजी, दुई कप दूध चिया है।', 'चिनी कम कि धेरै?', 'एउटामा कम, अर्कोमा अलिकति बढी।']),
@@ -134,6 +138,31 @@ GROUPS = [
     ('rain', 'g1 k1', ['नानी, पानीमा नखेल, रुघा लाग्छ।', 'हुन्छ हजुरआमा।']),
     ('rain', 'm1', ['ओहो, कस्तो चट्याङ परेको!']),
     ('rain', 'f1 f2', ['मेरो जुत्ता त पूरै भिज्यो।', 'चिया खाँदै पानी रोकिन पर्खौँ न।']),
+    # Lines played on a key press (mixer cue): the khalasi asks for and settles the fare, people
+    # answer a namaste, vendors hand over tea or a snack, and the player's own lines.
+    ('conductor', 'c1', ['ला भाडा, भाडा दिनुस् है।'], 'fare'),
+    ('conductor', 'c1', ['दिदी, भाडा?'], 'fare'),
+    ('conductor', 'c1', ['भाडा पाउँ न।'], 'fare'),
+    ('conductor', 'c1', ['ल, बीस रुपैयाँ फिर्ता। धन्यवाद है।'], 'change'),
+    ('conductor', 'c1', ['ठ्याक्कै भयो, धन्यवाद!'], 'change'),
+    ('conductor', 'c1', ['ल, दस रुपैयाँ फिर्ता लिनुस्।'], 'change'),
+    ('greet', 'f1', ['नमस्ते बहिनी, सन्चै?']),
+    ('greet', 'm1', ['नमस्कार!']),
+    ('greet', 'g1', ['नमस्ते नानी, कता हिँड्यौ?']),
+    ('greet', 'o1', ['नमस्ते, नमस्ते। राम्रो छ?']),
+    ('greet', 'k1', ['नमस्ते दिदी!']),
+    ('greet', 'f1', ['ओहो नमस्ते! धेरै दिनपछि भेट भयो।']),
+    ('greet', 'm1', ['नमस्ते! घुम्न निस्किनुभएको?']),
+    ('vendor', 'f1', ['ल, तातो चिया। बीस रुपैयाँ।'], 'tea'),
+    ('vendor', 'm1', ['चिया तयार छ, बीस रुपैयाँ है।'], 'tea'),
+    ('vendor', 'm1', ['ल, तातो मोमो! डेढ सय भयो।'], 'snack'),
+    ('vendor', 'f1', ['ल लिनुस्, झोल मोमो। डेढ सय।'], 'snack'),
+    ('vendor', 'f1', ['मकै लिनुस्, पचास रुपैयाँ।'], 'corn'),
+    ('player', 'p1', ['ल दाइ, भाडा।'], 'fare'),
+    ('player', 'p1', ['नमस्ते!'], 'greet'),
+    ('player', 'p1', ['दाइ, एउटा चिया दिनुस् न।'], 'tea'),
+    ('player', 'p1', ['एक प्लेट मोमो दिनुस् न।'], 'snack'),
+    ('player', 'p1', ['दिदी, एउटा मकै दिनुस् न।'], 'corn'),
 ]
 
 
@@ -199,17 +228,31 @@ def render(job, model):
 
 
 if __name__ == '__main__':
-    model = sys.argv[1] if len(sys.argv) > 1 else str(Path.home() / '.cache/piper/ne_NP-google-medium.onnx')
+    # --keep renders only lines missing from index.json and keeps every existing take.
+    keep = '--keep' in sys.argv
+    args = [a for a in sys.argv[1:] if a != '--keep']
+    model = args[0] if args else str(Path.home() / '.cache/piper/ne_NP-google-medium.onnx')
     jobs = assign()
     OUT.mkdir(parents=True, exist_ok=True)
-    for old in [*OUT.glob('*.wav'), *OUT.glob('*.mp3')]:
-        old.unlink()
+    old = {}
+    if keep and (OUT / 'index.json').exists():
+        for clip in json.loads((OUT / 'index.json').read_text())['clips']:
+            old[(clip['text'], clip['voice'])] = clip
+    else:
+        for stale in [*OUT.glob('*.wav'), *OUT.glob('*.mp3')]:
+            stale.unlink()
     for job in jobs:
         job['file'] = '%d.mp3' % job['id']
+        clip = old.get((job['text'], job['voice']))
+        if clip and clip['file'] == job['file'] and (OUT / clip['file']).exists():
+            job['duration'] = clip['duration']
+    todo = [job for job in jobs if 'duration' not in job]
     with ProcessPoolExecutor() as pool:
-        durations = list(pool.map(render, jobs, [model] * len(jobs)))
-    for job, duration in zip(jobs, durations):
+        durations = list(pool.map(render, todo, [model] * len(todo)))
+    for job, duration in zip(todo, durations):
         job['duration'] = round(duration, 2)
+    jobs = [{key: job[key] for key in ('id', 'kind', 'group', 'order', 'voice', 'text', 'cue', 'file', 'duration') if key in job}
+            for job in jobs]
     manifest = {'model': 'piper ne_NP-google-medium', 'license': 'CC BY-SA 4.0', 'clips': jobs}
     (OUT / 'index.json').write_text(json.dumps(manifest, ensure_ascii=False, separators=(',', ':')) + '\n')
-    print(len(jobs), 'clips', round(sum(durations)), 'seconds')
+    print(len(jobs), 'clips,', len(todo), 'rendered,', round(sum(job['duration'] for job in jobs)), 'seconds')

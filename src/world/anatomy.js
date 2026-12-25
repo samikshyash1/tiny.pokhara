@@ -1,4 +1,4 @@
-import { BufferGeometry,DataTexture,Float32BufferAttribute,RepeatWrapping,SRGBColorSpace } from 'three';
+import { BoxGeometry,BufferGeometry,DataTexture,Float32BufferAttribute,RepeatWrapping,SRGBColorSpace } from 'three';
 
 // Sections run from bottom to top. Each gives height, width, depth and
 // forward offset in local coordinates. The skeleton supplies dimensions.
@@ -54,6 +54,11 @@ const contours={
     [-.5,.97,.98,0],[-.46,1,1,0],[-.18,.91,.91,0],[.18,.83,.71,0],
     [.34,.78,.58,0],[.5,.64,.46,0],
   ],
+  // A full gathered skirt (ghanghar) that flares from the waist to the ankle.
+  ghanghar:[
+    [-.5,1.04,1.08,0],[-.47,1.07,1.11,0],[-.2,.94,.94,0],[.12,.78,.71,0],
+    [.32,.68,.57,0],[.5,.6,.46,0],
+  ],
   shoe:[
     [-.5,.93,.97,0],[-.36,1,1,0],[-.115,.99,.98,0],[.08,.94,.85,-.047],
     [.33,.84,.59,-.16],[.49,.78,.46,-.21],[.5,.63,.38,-.21],
@@ -62,14 +67,15 @@ const contours={
 
 // Forward reach of a sculpted surface at unit height y and unit sideways x, so
 // trims, ties and prints can sit on the cloth instead of sinking into it.
-export function surface(name,y,x=0){
+// With facing -1 it gives the reach of the back instead (a negative z).
+export function surface(name,y,x=0,facing=1){
   const rows=contours[name];
   let i=1;
   while(i<rows.length-1 && rows[i][0]<y) i++;
   const [y0,w0,d0,o0]=rows[i-1],[y1,w1,d1,o1]=rows[i];
   const t=Math.max(0,Math.min(1,(y-y0)/(y1-y0)));
   const w=w0+(w1-w0)*t,d=d0+(d1-d0)*t,offset=o0+(o1-o0)*t;
-  return offset+d/2*Math.sqrt(Math.max(0,1-(2*x/w)**2));
+  return offset+facing*d/2*Math.sqrt(Math.max(0,1-(2*x/w)**2));
 }
 
 function sculpt(name,rows){
@@ -178,7 +184,7 @@ function strand(){
 
 // Palpali dhaka: alternating red and black bands of stepped lozenges in
 // cream, saffron, green and marigold, with a faint woven grain.
-export function dhakaPixels(size=64){
+function dhakaPixels(size=64){
   const pixels=new Uint8Array(size*size*4);
   const palette=[[150,24,36],[24,20,24],[236,224,200],[226,122,34],[40,116,74],[232,184,58],[70,52,120]];
   for(let y=0;y<size;y++) for(let x=0;x<size;x++){
@@ -198,20 +204,125 @@ export function dhakaPixels(size=64){
   return pixels;
 }
 
-function weave(){
-  const texture=new DataTexture(dhakaPixels(),64,64);
-  texture.wrapS=texture.wrapT=RepeatWrapping;
-  texture.colorSpace=SRGBColorSpace;
-  texture.generateMipmaps=true;
-  texture.needsUpdate=true;
-  return texture;
+// A gathered loft with a seam column and UVs so a woven pattern can wrap the
+// skirt: u runs round from the front centre, v from the hem to the waist.
+function gathered(rows,n=48){
+  const positions=[],uv=[],index=[],ring=n+1;
+  rows.forEach(([y,w,d,offset],i)=>{
+    for(let j=0;j<=n;j++){
+      const t=2*Math.PI*j/n,x=Math.sin(t),front=Math.cos(t),pleat=1+.036*Math.cos(t*15)*(.62-y);
+      positions.push(w*x/2*pleat,y,(offset+d*front/2)*pleat);
+      uv.push(j/n,y+.5);
+      if(i && j<n){
+        const a=i*ring+j,b=a+1;
+        index.push(a-ring,b-ring,a,b-ring,b,a);
+      }
+    }
+  });
+  const geometry=new BufferGeometry();
+  geometry.setAttribute('position',new Float32BufferAttribute(positions,3));
+  geometry.setAttribute('uv',new Float32BufferAttribute(uv,2));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  return weld(geometry,ring);
 }
 
-// Shared immutable geometry across wardrobe, pedestrians and passengers.
+const crimson=[176,18,42],maroon=[104,12,28],ink=[30,20,22],cream=[240,232,216],leaf=[40,112,70],marigold=[222,162,52];
+const woven=(pixels,size,x,y,[r,g,b])=>{
+  const grain=((x*7+y*13)%5)*2-4+(x%2?3:-3);
+  pixels.set([r+grain,g+grain,b+grain,255].map(v=>Math.max(0,Math.min(255,v))),(y*size+x)*4);
+};
+// Lozenge distance inside a repeating cell, for stepped geometric borders.
+const lozenge=(x,y,w,h)=>Math.abs(x%w-(w-1)/2)/(w/2)+Math.abs(y-(h-1)/2)/(h/2);
+
+// Red ghanghar: a black front panel printed with red flowers above, and bands
+// of cream, black and red lozenges near the hem.
+export function ghangharPixels(width=384,height=128){
+  const pixels=new Uint8Array(width*height*4);
+  for(let y=0;y<height;y++) for(let x=0;x<width;x++){
+    const v=y/height,u=x/width,around=Math.min(u,1-u);
+    let c=crimson;
+    const band=(from,to,cell,draw)=>{
+      if(v<from || v>=to) return false;
+      c=draw(lozenge(x,Math.floor((v-from)/(to-from)*cell),cell,cell));
+      return true;
+    };
+    if(v<.03) c=maroon;
+    else if(v<.045 || (v>=.135 && v<.15) || (v>=.255 && v<.27) || (v>=.35 && v<.365)) c=cream;
+    else if(v>=.15 && v<.165) c=ink;
+    else if(band(.045,.135,12,d=>d<.35?ink:d<.75?cream:crimson));
+    else if(band(.165,.255,12,d=>d<.3?marigold:d<.62?crimson:d<.8?ink:crimson));
+    else if(band(.27,.35,10,d=>d<.32?crimson:d<.7?ink:d<.86?cream:maroon));
+    else if(v<.5){
+      const d=lozenge(x+(Math.floor(y/9)%2)*8,y%9,16,9);
+      if(d<.35) c=maroon;
+    }else if(v<.52) c=maroon;
+    else if(around<.19+.012*(Math.floor(y/4)%2)){
+      // Black front panel with stepped red flowers, as on a printed fariya.
+      const cx=x+(Math.floor(y/11)%2)*6,d=lozenge(cx,y%11,12,11);
+      c=d<.25?marigold:d<.55?crimson:d<.7?ink:(x+y)%7===0?maroon:ink;
+    }else{
+      const d=lozenge(x+(Math.floor(y/12)%2)*10,y%12,20,12);
+      if(d<.3) c=maroon;
+    }
+    woven(pixels,width,x,y,c);
+  }
+  return pixels;
+}
+
+// Cream pachheura with crimson borders and a red cross motif in the field.
+export function pachheuraPixels(width=32,height=64){
+  const pixels=new Uint8Array(width*height*4);
+  for(let y=0;y<height;y++) for(let x=0;x<width;x++){
+    const edge=Math.min(x,width-1-x),dx=Math.abs(x-(width-1)/2),dy=Math.abs(y%32-15.5);
+    let c=cream;
+    if(edge<4) c=edge===1 && y%4<2?cream:crimson;
+    else if(edge===4) c=maroon;
+    else if(edge===5) c=y%4<2?crimson:cream;
+    else{
+      const d=Math.floor(dx)+Math.floor(dy*.8);
+      if(d<2 || d===5 || (d<5 && (Math.floor(dx)===0 || Math.floor(dy*.8)===0))) c=crimson;
+    }
+    woven(pixels,width,x,y,c);
+  }
+  return pixels;
+}
+
+// Patuka end: black ground woven with a chain of cream lozenges between red edges.
+export function patukaPixels(width=16,height=64){
+  const pixels=new Uint8Array(width*height*4);
+  for(let y=0;y<height;y++) for(let x=0;x<width;x++){
+    const edge=Math.min(x,width-1-x),d=lozenge(x,y%12,16,12);
+    let c=ink;
+    if(edge<2) c=crimson;
+    else if(edge===2) c=cream;
+    else if(d<.3) c=crimson;
+    else if(d<.62) c=cream;
+    else if(d<.75) c=leaf;
+    woven(pixels,width,x,y,c);
+  }
+  return pixels;
+}
+
+function texture(pixels,width,height){
+  const map=new DataTexture(pixels,width,height);
+  map.wrapS=map.wrapT=RepeatWrapping;
+  map.colorSpace=SRGBColorSpace;
+  map.generateMipmaps=true;
+  map.needsUpdate=true;
+  return map;
+}
+
+// Shared immutable geometry across the player, pedestrians and passengers.
+// Woven pieces are drawn white so the instance colour leaves their pattern intact.
 export const anatomy={
-  ...Object.fromEntries(Object.entries(contours).map(([name,rows])=>[name,sculpt(name,rows)])),
-  topi:topi(),pote:strand(),
+  ...Object.fromEntries(Object.entries(contours).map(([name,rows])=>[name,name==='ghanghar'?gathered(rows):sculpt(name,rows)])),
+  topi:topi(),pote:strand(),pachheura:new BoxGeometry(),patuka:new BoxGeometry(),
 };
 
-export const limits={face:1,hair:1,torso:2,figure:2,thigh:2,calf:2,arm:4,sleeve:2,palm:2,shoe:2,pack:4,drape:3,topi:1,pote:1};
-export const finish={hair:{roughness:.59},topi:{map:weave(),roughness:.93},pote:{roughness:.22,metalness:.1}};
+export const limits={face:1,hair:1,torso:2,figure:2,thigh:2,calf:2,arm:4,sleeve:4,palm:2,shoe:2,pack:4,drape:3,
+  ghanghar:1,topi:1,pote:1,pachheura:8,patuka:2};
+export const finish={hair:{roughness:.59},topi:{map:texture(dhakaPixels(),64,64),roughness:.93},pote:{roughness:.22,metalness:.1},
+  ghanghar:{map:texture(ghangharPixels(),384,128),roughness:.88},
+  pachheura:{map:texture(pachheuraPixels(),32,64),roughness:.92},
+  patuka:{map:texture(patukaPixels(),16,64),roughness:.9}};

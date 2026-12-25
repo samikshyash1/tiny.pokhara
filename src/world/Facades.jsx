@@ -10,7 +10,7 @@ const trades=[[/tea/,'चिया पसल'],[/cafe|coffee/,'क्याफ�
   [/gift|art|craft|souvenir|antiques/,'हस्तकला पसल'],[/clothes|outdoor|boutique|fabric/,'कपडा पसल'],
   [/convenience|grocer|beverages|market|department/,'किराना पसल'],[/hairdresser|beauty/,'सैलुन'],
   [/travel_agency/,'भ्रमण तथा पदयात्रा'],[/hotel|guest_house|hostel/,'होटल']];
-export const tradeLine=(category,label)=>/[\u0900-\u097f]/.test(label)?undefined:trades.find(([test])=>test.test(category))?.[1];
+const tradeLine=(category,label)=>/[\u0900-\u097f]/.test(label)?undefined:trades.find(([test])=>test.test(category))?.[1];
 
 export function Sign({label,position,angle,width,height=.64}) {
   const map=useMemo(()=>{

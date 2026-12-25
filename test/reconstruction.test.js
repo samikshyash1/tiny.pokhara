@@ -2,69 +2,36 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Mesh, MeshBasicMaterial, Ray, Raycaster, Vector3 } from 'three';
 import { createHeightSampler } from '../src/geo/heightField.js';
-import { advanceMovement, movementHeight } from '../src/geo/movement.js';
+import { advanceWalk } from '../src/geo/movement.js';
 import { createSpatialIndex } from '../src/geo/spatial.js';
 import { buildingGeometry, featureAtFace } from '../src/world/chunkGeometry.js';
 import { terrainGeometry, terrainHit } from '../src/world/terrainGeometry.js';
 
 const terrain = { minX: -100, minZ: -100, maxX: 100, maxZ: 100, heightAt: () => 0 };
-const controls = { forward: 1, steer: 0, strafe: 0, vertical: 0 };
-const player = (overrides = {}) => ({ x: 0, z: 0, heading: 0, speed: 0, sideSpeed: 0, altitude: 140, climb: 0, ...overrides });
+const controls = { forward: 1, strafe: 0 };
+const player = (overrides = {}) => ({ x: 0, z: 0, heading: 0, speed: 0, sideSpeed: 0, ...overrides });
 const square = (west, south, east, north) => [[west, south], [east, south], [east, north], [west, north]];
 const index = (overrides = {}) => createSpatialIndex([{ roads: [], buildings: [], water: [], ...overrides }]);
-function simulate(mode, state, input, spatial, seconds = 2, fps = 60, ground = terrain) {
-  for (let i = 0; i < seconds * fps; i++) advanceMovement(mode, state, input, 1 / fps, ground, spatial);
+function simulate(state, input, spatial, seconds = 2, fps = 60) {
+  for (let i = 0; i < seconds * fps; i++) advanceWalk(state, input, 1 / fps, terrain, spatial);
 }
 
 test('walking acceleration is consistent across frame rates and respects walls and unloaded tiles', () => {
   const spatial = index();
   const slow = player(), fast = player();
-  simulate('Walk', slow, controls, spatial, 2, 30);
-  simulate('Walk', fast, controls, spatial, 2, 120);
+  simulate(slow, controls, spatial, 2, 30);
+  simulate(fast, controls, spatial, 2, 120);
   assert.ok(Math.abs(slow.z - fast.z) < .1);
   const wall = index({ buildings: [{ rings: [square(-4, 2, 4, 4)], minHeight: 0 }] });
   const walker = player();
-  simulate('Walk', walker, controls, wall);
+  simulate(walker, controls, wall);
   assert.ok(walker.z > 1);
   assert.ok(walker.z <= 2 - .38);
   const constrained = player();
   for (let i = 0; i < 120; i++) {
-    advanceMovement('Walk', constrained, controls, 1 / 60, terrain, spatial, (_, z) => z < 1);
+    advanceWalk(constrained, controls, 1 / 60, terrain, spatial, (_, z) => z < 1);
   }
   assert.ok(constrained.z > .7 && constrained.z < 1);
-});
-
-test('driving stays on a mapped road and braking reduces speed', () => {
-  const spatial = index({ roads: [{ points: [[0, -10], [0, 40]], kind: 'minor' }] });
-  const driver = player();
-  simulate('Drive', driver, controls, spatial, 1);
-  const speed = driver.speed;
-  assert.ok(speed > 10 && driver.z > 10);
-  simulate('Drive', driver, { ...controls, brake: true }, spatial, 1);
-  assert.ok(driver.speed < speed / 10);
-  simulate('Drive', driver, controls, spatial, 4);
-  assert.ok(driver.z <= 43.3);
-});
-
-test('the boat hull stops at the mapped shoreline and follows the lake level', () => {
-  const water = { rings: [square(-8, -8, 8, 8)], level: -5 };
-  const spatial = index({ water: [water] });
-  const boat = player();
-  simulate('Sail', boat, controls, spatial, 3);
-  assert.ok(boat.z > 5 && boat.z <= 8 - 1.95);
-  assert.equal(movementHeight('Sail', boat, terrain, spatial), -4.84);
-});
-
-test('flight supports boosting and clamps altitude above the terrain', () => {
-  const spatial = index();
-  const regular = player(), boosted = player();
-  simulate('Fly', regular, controls, spatial, 1);
-  simulate('Fly', boosted, { ...controls, boost: true, vertical: 1 }, spatial, 1);
-  assert.ok(boosted.z > regular.z);
-  assert.ok(boosted.altitude > regular.altitude);
-  simulate('Fly', boosted, { ...controls, vertical: -1 }, spatial, 12, 60, { ...terrain, heightAt: () => 100 });
-  assert.equal(boosted.altitude, 110);
-  assert.ok(boosted.z <= terrain.maxZ - 2);
 });
 
 test('sloped irregular building geometry keeps the roof above grade and returns the hit feature', () => {

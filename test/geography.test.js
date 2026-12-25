@@ -6,7 +6,7 @@ import { buildingHeight, clipSegment } from '../src/geo/features.js';
 import { createHeightSampler, terrarium } from '../src/geo/heightField.js';
 import { createTerrain, elevationAtTilePoint } from '../src/geo/terrain.js';
 import { createSpatialIndex } from '../src/geo/spatial.js';
-import { traversalStart } from '../src/geo/traversal.js';
+import { walkStart } from '../src/geo/traversal.js';
 import { streamChunks } from '../src/geo/vector.js';
 import { treePositions } from '../src/geo/vegetation.js';
 import { project, unproject } from '../src/geo/projection.js';
@@ -155,18 +155,12 @@ test('the local projection keeps east positive, north negative and round trips t
   assert.ok(result.every((coordinate, index) => Math.abs(coordinate - openingFocus[index]) < 1e-8));
 });
 
-test('drive and sail unlock independently when their actual spawn features are present', () => {
+test('the walk starts on Lakeside and faces along the road beside it', () => {
   const spatial = createSpatialIndex();
-  assert.equal(traversalStart('Drive', spatial), null);
-  assert.equal(traversalStart('Sail', spatial), null);
   const [x, z] = project(openingFocus);
+  assert.deepEqual(walkStart(spatial), { x, z, heading: Math.PI });
   spatial.addChunk({ roads: [{ points: [[x - 20, z], [x + 20, z]] }], water: [], buildings: [] });
-  assert.equal(traversalStart('Drive', spatial).heading, Math.PI / 2);
-  assert.equal(traversalStart('Sail', spatial), null);
-  const [wx, wz] = project([83.9502, 28.2096]);
-  const square = [[wx - 20, wz - 20], [wx + 20, wz - 20], [wx + 20, wz + 20], [wx - 20, wz + 20]];
-  spatial.addChunk({ roads: [], buildings: [], water: [{ rings: [square] }] });
-  assert.deepEqual(traversalStart('Sail', spatial), { x: wx, z: wz, heading: Math.PI });
+  assert.deepEqual(walkStart(spatial), { x, z, heading: Math.PI / 2 });
 });
 
 test('forest trees are deterministic and avoid water, paths, and building footprints', () => {
@@ -231,7 +225,7 @@ test('vector streaming extracts mapped runway surfaces and woodland instances', 
   assert.equal(fetch.mock.callCount(), 1);
   assert.equal(chunks.length, 1);
   assert.equal(chunks[0].airfield.length, 1);
-  assert.equal(chunks[0].water[0].level, 742 - 800);
+  assert.equal(chunks[0].water[0].level, 794.7 - 800);
   assert.ok(chunks[0].trees.length > 0);
   assert.equal(progress[0].failures, 0);
   assert.equal(progress[0].complete, tiles.length);
@@ -336,7 +330,10 @@ test('identified lake surfaces stay level and preserve island holes', async () =
   const ray = new Raycaster(new Vector3(150, 500, 150), new Vector3(0, -1, 0));
   assert.equal(ray.intersectObject(mesh).length, 0);
   ray.ray.origin.set(25, 500, 25);
-  assert.equal(ray.intersectObject(mesh)[0].point.y, waterSurfaceAt(lake, terrain, 25, 25));
+  const surface = waterSurfaceAt(lake, terrain, 25, 25);
+  assert.ok(Math.abs(ray.intersectObject(mesh)[0].point.y - surface) < 1e-3);
+  // A published level far below the terrain shoreline rises to just above it instead of being buried.
+  assert.ok(surface > lake.level + 5 && surface === waterSurfaceAt(lake, terrain, 290, 290));
   assert.equal(lakeSurface({ class: 'river', id: 102128260 }), undefined);
   assert.equal(waterSurfaceAt({ rings }, terrain, 25, 25), 52.1);
   geometry.dispose();

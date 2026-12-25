@@ -8,7 +8,7 @@ import { project,unproject } from '../src/geo/projection.js';
 import { createSpatialIndex } from '../src/geo/spatial.js';
 import { buildGraph } from '../src/geo/roadGraph.js';
 import { roadWidth,roadSurface } from '../src/geo/features.js';
-import { movementHeight } from '../src/geo/movement.js';
+import { groundHeight } from '../src/geo/movement.js';
 
 test('bounded chunks evict all references and restore the same identities', () => {
   const tiles = activeTiles(openingFocus);
@@ -21,7 +21,7 @@ test('bounded chunks evict all references and restore the same identities', () =
   assert.equal(road.id,'way/5');
   assert.equal(roadWidth(road),9);
   const terrain={heightAt:()=>7};
-  assert.equal(movementHeight('Walk',{x,z},terrain,index),roadSurface(terrain,road,0,x,z));
+  assert.equal(groundHeight({x,z},terrain,index),roadSurface(terrain,road,0,x,z));
   index.removeChunk(chunk);
   assert.equal(index.nearestRoad(x,z),undefined);
   index.addChunk(chunk);

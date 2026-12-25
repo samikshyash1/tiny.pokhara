@@ -2,18 +2,18 @@
 // Float32Array out. The mixer renders each one once per AudioContext and replays the buffers,
 // so ticks only start small buffer sources instead of building sounds from oscillators.
 
-export const clamp=(value,low,high)=>Math.max(low,Math.min(high,value));
+const clamp=(value,low,high)=>Math.max(low,Math.min(high,value));
 const span=(random,low,high)=>low+random()*(high-low);
 
 // RBJ cookbook coefficients. The bandpass has a 0 dB peak so Q never changes its level.
-export function biquad(type,frequency,q,rate){
+function biquad(type,frequency,q,rate){
   const f=clamp(frequency,10,rate*.45),w=2*Math.PI*f/rate,cos=Math.cos(w),alpha=Math.sin(w)/(2*q),a0=1+alpha;
   const b=type==='lowpass'?[(1-cos)/2,1-cos,(1-cos)/2]:type==='highpass'?[(1+cos)/2,-(1+cos),(1+cos)/2]:[alpha,0,-alpha];
   return [b[0]/a0,b[1]/a0,b[2]/a0,-2*cos/a0,(1-alpha)/a0];
 }
 
 // Filters in place. A looping buffer is run through twice so its seam carries the settled state.
-export function filter(samples,type,frequency,q,rate,loop=false){
+function filter(samples,type,frequency,q,rate,loop=false){
   const [b0,b1,b2,a1,a2]=biquad(type,frequency,q,rate);
   let x1=0,x2=0,y1=0,y2=0;
   for(let pass=loop?2:1;pass>0;pass--){
@@ -26,14 +26,14 @@ export function filter(samples,type,frequency,q,rate,loop=false){
   return samples;
 }
 
-export function normalize(samples,peak=.9){
+function normalize(samples,peak=.9){
   let top=0;
   for(const sample of samples) top=Math.max(top,Math.abs(sample));
   if(top>0) for(let i=0;i<samples.length;i++) samples[i]*=peak/top;
   return samples;
 }
 
-export function noise(length,random=Math.random){
+function noise(length,random=Math.random){
   const samples=new Float32Array(length);
   for(let i=0;i<length;i++) samples[i]=random()*2-1;
   return samples;
@@ -402,6 +402,79 @@ export function chirp(rate,random=Math.random,kind=random()<.5?'bulbul':'sparrow
   return normalize(out,.8);
 }
 
+// ---- Outdoor acoustics -------------------------------------------------------------------------
+
+// The impulse response of a Pokhara street: discrete early reflections off the shop fronts on
+// either side (a different set per ear), then a short diffuse tail off the far facades that
+// darkens as it decays, because walls and air soak up the highs first. No direct sound: the dry
+// path is mixed separately. Returns [left,right].
+export function streetImpulse(rate,random=Math.random,seconds=1.1){
+  const length=Math.floor(rate*seconds),ears=[new Float32Array(length),new Float32Array(length)];
+  ears.forEach((ear,side)=>{
+    // Facades 3 to 14 m away, first and second order bounces.
+    for(let k=0;k<9;k++){
+      const at=Math.floor(rate*(.006+k*.0075+random()*.006+side*.002));
+      if(at<length) ear[at]+=(random()<.5?-1:1)/(1+k*.45);
+    }
+    // The tail decays about 60 dB in a second, and its corner frequency slides from about
+    // 9 kHz down to 1.5 kHz. Both envelopes advance by one multiply per sample.
+    const start=Math.floor(rate*.018),rise=rate*.012,fall=Math.exp(-7.2/rate),darken=Math.exp(-5/rate);
+    let low=0,level=.08,bright=7500;
+    for(let i=start;i<length;i++){
+      const w=2*Math.PI*(1500+bright)/rate,a=w/(1+w);
+      low+=a*((random()*2-1)-low);
+      ear[i]+=low*level*Math.min(1,(i-start)/rise);
+      level*=fall;
+      bright*=darken;
+    }
+    edges(ear,rate,.08);
+  });
+  return ears;
+}
+
+// Many voices layered into a seamless stereo loop: the indistinct talk of a crowded street.
+// Each phrase is a slice of a clip, resampled to a slightly different pitch, panned, dulled by a
+// distance lowpass and wrapped around the loop end so the seam never shows. `voices` are mono
+// Float32Arrays at `sourceRate`; returns [left,right] at `rate`, levelled to a fixed RMS.
+// wallaSteps yields after every phrase so a caller can spread the work over several frames.
+export function walla(...args){
+  const steps=wallaSteps(...args);
+  let step;
+  do step=steps.next(); while(!step.done);
+  return step.value;
+}
+export function* wallaSteps(voices,sourceRate,rate,random=Math.random,{seconds=15,density=4.5}={}){
+  const length=Math.floor(rate*seconds),out=[new Float32Array(length),new Float32Array(length)];
+  if(!voices.length) return out;
+  // Phrases last about 2.3 s, so this keeps `density` people talking at once on average.
+  const gap=2.3/density;
+  for(let at=0;at<seconds;at+=gap*(.4+random()*1.2)){
+    const voice=voices[Math.floor(random()*voices.length)];
+    const pitch=.86+random()*.26,step=pitch*sourceRate/rate;
+    const span=Math.min(voice.length-1,Math.floor(sourceRate*(1.2+random()*2.2)));
+    const from=Math.floor(random()*Math.max(1,voice.length-1-span)),count=Math.floor(span/step);
+    const angle=(random()*1.7-.85+1)*Math.PI/4,gain=.35+random()*.65;
+    const left=Math.cos(angle)*gain,right=Math.sin(angle)*gain;
+    const a=1-Math.exp(-2*Math.PI*(900+random()*1900)/rate),fade=Math.max(1,Math.floor(rate*.08));
+    const [l,r]=out;
+    let low=0,k=Math.floor(at*rate)%length;
+    for(let i=0;i<count;i++){
+      const p=from+i*step,j=p|0,x=voice[j]+(voice[j+1]-voice[j])*(p-j);
+      low+=a*(x-low);
+      const y=low*(i<fade?i/fade:count-i<fade?(count-i)/fade:1);
+      l[k]+=y*left;
+      r[k]+=y*right;
+      if(++k===length) k=0;
+    }
+    yield;
+  }
+  let energy=0;
+  for(const ear of out) for(const sample of ear) energy+=sample*sample;
+  const scale=energy?.1/Math.sqrt(energy/(2*length)):0;
+  for(const ear of out) for(let i=0;i<length;i++) ear[i]*=scale;
+  return out;
+}
+
 // ---- Web Audio glue ----------------------------------------------------------------------------
 
 // Long or dull sounds render at a lower rate; the context resamples them on playback.
@@ -410,6 +483,13 @@ export const renderRate=(ctx,full=false)=>full || ctx.sampleRate<32000?ctx.sampl
 export function toBuffer(ctx,samples,rate=ctx.sampleRate){
   const buffer=ctx.createBuffer(1,samples.length,rate);
   buffer.getChannelData(0).set(samples);
+  return buffer;
+}
+
+export function toStereo(ctx,[left,right],rate=ctx.sampleRate){
+  const buffer=ctx.createBuffer(2,left.length,rate);
+  buffer.getChannelData(0).set(left);
+  buffer.getChannelData(1).set(right);
   return buffer;
 }
 

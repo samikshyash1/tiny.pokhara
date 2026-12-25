@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync,readFileSync } from 'node:fs';
 import { mixer,defaults } from '../src/simulation/audio.js';
-import { rainfall,shuffleBag,thunder } from '../src/simulation/ambience.js';
-import { parse,playlist,songs } from '../src/simulation/music.js';
+import { bedLevels,beds,rainfall,recordedBed,shuffleBag,thunder } from '../src/simulation/ambience.js';
+import { parse,playlist,recordings,songs } from '../src/simulation/music.js';
+import { streetImpulse,walla } from '../src/simulation/foley.js';
 
 const manifest=JSON.parse(readFileSync('public/voices/index.json','utf8'));
 
@@ -11,7 +12,8 @@ const manifest=JSON.parse(readFileSync('public/voices/index.json','utf8'));
 function fakeAudio(){
   const starts=[];
   const param=()=>({value:0,calls:[],setTargetAtTime(v,t){this.calls.push(['target',v,t]);},setValueAtTime(v,t){this.calls.push(['set',v,t]);},
-    linearRampToValueAtTime(v,t){this.calls.push(['ramp',v,t]);},exponentialRampToValueAtTime(v,t){this.calls.push(['exp',v,t]);}});
+    linearRampToValueAtTime(v,t){this.calls.push(['ramp',v,t]);},exponentialRampToValueAtTime(v,t){this.calls.push(['exp',v,t]);},
+    cancelScheduledValues(t){this.calls.push(['cancel',0,t]);}});
   const node=()=>{
     const n={gain:param(),pan:param(),frequency:param(),Q:param(),detune:param(),playbackRate:param(),delayTime:param(),targets:[],
       connect(target){n.targets.push(target);return target;},start(...args){starts.push({node:n,args});},stop(){n.stopped=true;},setPeriodicWave(){}};
@@ -19,6 +21,7 @@ function fakeAudio(){
   };
   const ctx={sampleRate:800,currentTime:0,state:'running',destination:node(),closed:false,
     createGain:node,createOscillator:node,createBiquadFilter:node,createDelay:node,createStereoPanner:node,createBufferSource:node,createWaveShaper:node,
+    createConvolver:node,createMediaElementSource:node,
     createBuffer:(channels,length)=>({duration:length/800,getChannelData:()=>new Float32Array(length)}),
     decodeAudioData:async data=>({duration:1,id:data.byteLength-1}),close(){ctx.closed=true;return Promise.resolve();}};
   return {ctx,starts,voices:()=>starts.filter(s=>s.node.buffer?.duration===1).length};
@@ -50,6 +53,12 @@ test('voice manifest lists distinct MP3 clips for every street, shop, cabin and 
   assert.ok(kinds.talk>=40 && kinds.vendor>=15 && kinds.conductor+kinds.passenger>=15 && kinds.rain>=5);
   assert.ok(new Set(clips.map(c=>c.voice)).size>=20);
   for(const cue of ['board','go','ride','stop','exit']) assert.ok(clips.some(c=>c.cue===cue),cue);
+  // Key-press cues, and the player always speaks with the same voice.
+  const keys=new Set(clips.map(c=>c.kind+(c.cue?':'+c.cue:'')));
+  for(const key of ['conductor:fare','conductor:change','greet','vendor:tea','vendor:snack','player:fare','player:greet','player:tea','player:snack'])
+    assert.ok(keys.has(key),key);
+  assert.equal(new Set(clips.filter(c=>c.kind==='player').map(c=>c.voice)).size,1);
+  assert.ok(new Set(clips.filter(c=>c.kind==='greet').map(c=>c.voice)).size>=5);
   let total=0;
   for(const clip of clips){
     const data=readFileSync('public/voices/'+clip.file);
@@ -218,5 +227,136 @@ test('the microbus door rolls and thuds, the khalasi slaps twice to leave and to
     assert.ok(Math.min(...rates)<.7 && Math.max(...rates)>1.2,rates.join(' '));
     mix.close();
     assert.ok(starts.filter(s=>s.node.loop).every(s=>s.node.stopped));
+  }finally{browser.restore();}
+});
+
+// A media element stand-in: records its source, plays and pauses, and fires events on demand.
+class FakeElement{
+  static all=[];
+  constructor(src){this.attrs={};this.listeners={};this.paused=true;this.ended=false;this.currentTime=0;this.duration=NaN;this.plays=0;
+    if(src) this.src=src;FakeElement.all.push(this);}
+  set src(value){this.attrs.src=value;}
+  get src(){return this.attrs.src;}
+  getAttribute(name){return this.attrs[name]??null;}
+  removeAttribute(name){delete this.attrs[name];}
+  addEventListener(type,fn){(this.listeners[type]??=[]).push(fn);}
+  fire(type){for(const fn of this.listeners[type]??[]) fn();}
+  play(){this.paused=false;this.plays++;return Promise.resolve();}
+  pause(){this.paused=true;}
+}
+
+test('the street reverb has reflections off the facades and a tail that dies within a second',()=>{
+  const [left,right]=streetImpulse(8000,()=>.37);
+  assert.equal(left.length,8800);
+  assert.equal(left[0],0);
+  const energy=(ear,from,to)=>ear.slice(from,to).reduce((sum,x)=>sum+x*x,0);
+  assert.ok(energy(left,0,400)>energy(left,400,4000) && energy(left,4000,8800)<energy(left,0,8800)*.01);
+  assert.ok(left.findIndex(x=>x)!==right.findIndex(x=>x));
+});
+
+test('the crowd loop layers many voices, wraps seamlessly and is levelled',()=>{
+  const voices=[0,1,2].map(k=>Float32Array.from({length:4000},(_,i)=>Math.sin(i*(.3+k*.1))*Math.sin(i/700)));
+  let seed=1;
+  const random=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const [left,right]=walla(voices,2000,1000,random,{seconds:10,density:3});
+  assert.equal(left.length,10000);
+  const rms=Math.sqrt([...left,...right].reduce((sum,x)=>sum+x*x,0)/20000);
+  assert.ok(Math.abs(rms-.1)<1e-3,rms);
+  // Busy from start to end: no silent second anywhere in the loop, so no audible seam or gap.
+  for(let second=0;second<10;second++) assert.ok(left.slice(second*1000,second*1000+1000).some(x=>Math.abs(x)>.01),second);
+  assert.ok(left.some((x,i)=>Math.abs(x-right[i])>.01));
+});
+
+test('recorded beds follow traffic and crowds, give way to the lake, and duck in rain and in the cabin',()=>{
+  const quiet=bedLevels({people:0,traffic:0}),busy=bedLevels({people:14,traffic:3});
+  assert.ok(busy.street>quiet.street && quiet.street>0 && busy.bazaar>.95 && quiet.bazaar===0 && busy.lake===0);
+  const shore=bedLevels({people:3,traffic:1,lake:true});
+  assert.ok(shore.lake===1 && shore.street<bedLevels({people:3,traffic:1}).street);
+  const wet=bedLevels({people:14,traffic:3,rain:1}),cabin=bedLevels({people:14,traffic:3,lake:true,inside:true});
+  assert.ok(wet.bazaar<busy.bazaar*.3 && wet.street<busy.street && cabin.lake===0 && cabin.bazaar<busy.bazaar*.5);
+  for(const bed of Object.values(beds)) assert.ok(existsSync('public'+bed.file),bed.file);
+  for(const track of recordings) assert.ok(existsSync('public'+track.file),track.file);
+});
+
+test('a recorded bed crossfades its two players at the loop end and pauses when silent',()=>{
+  globalThis.window={Audio:FakeElement};
+  FakeElement.all=[];
+  try{
+    const {ctx}=fakeAudio();
+    const bed=recordedBed(ctx,ctx.destination,'/audio/ambience/street.mp3',()=>.5);
+    const [a,b]=FakeElement.all;
+    bed.update(.5);
+    assert.ok(a.src && !a.paused && b.paused && !b.src);
+    a.duration=100;
+    a.currentTime=97;
+    ctx.currentTime=1;
+    bed.update(.5);
+    assert.ok(!b.paused && b.currentTime===0 && b.src===a.src);
+    ctx.currentTime=2;
+    bed.update(0);
+    assert.ok(!b.paused);
+    ctx.currentTime=9;
+    bed.update(0);
+    assert.ok(a.paused && b.paused);
+    b.fire('error');
+    assert.ok(bed.failed);
+    bed.stop();
+    assert.ok(!a.src && !b.src);
+  }finally{delete globalThis.window;}
+});
+
+test('the bus plays the bundled Nepali recordings, yields to a picked song, and stops them on close',async()=>{
+  const browser=fakeBrowser([]),{ctx}=fakeAudio();
+  FakeElement.all=[];
+  Object.assign(globalThis.window,{Audio:FakeElement,setTimeout(fn){fn();}});
+  try{
+    const ear={x:0,z:0,heading:0,kind:'Microbus',shuttle:{state:'riding',speed:3}};
+    const mix=mixer(ctx,{current:ear},{current:[]},()=>.4);
+    await settle();
+    mix.set(true,defaults,true);
+    browser.tick();
+    const music=FakeElement.all.find(e=>e.src?.startsWith('/audio/music/'));
+    assert.ok(music && !music.paused);
+    assert.ok(recordings.some(track=>track.file===music.src));
+    // Another song comes up after this one ends.
+    const first=music.src;
+    music.ended=true;
+    music.fire('ended');
+    assert.notEqual(music.src,first);
+    mix.song('blob:mine');
+    ctx.currentTime=1;
+    browser.tick();
+    const mine=FakeElement.all.find(e=>e.src==='blob:mine');
+    assert.ok(mine && !mine.paused && music.paused);
+    mix.close();
+    assert.ok(FakeElement.all.every(e=>e.paused) && !music.src);
+  }finally{browser.restore();}
+});
+
+test('a cue plays its exchange at once, the player centred, an answer after it, and the khalasi waits',async()=>{
+  const clips=[
+    {id:0,file:'0.mp3',kind:'player',cue:'fare',group:0,order:0,voice:'p0'},
+    {id:1,file:'1.mp3',kind:'conductor',cue:'change',group:1,order:0,voice:'c0'},
+    {id:2,file:'2.mp3',kind:'conductor',cue:'ride',group:2,order:0,voice:'c0'},
+    {id:3,file:'3.mp3',kind:'greet',group:3,order:0,voice:'f1'}];
+  const browser=fakeBrowser(clips),{ctx,starts}=fakeAudio();
+  try{
+    const ear={x:0,z:0,heading:0,kind:'Microbus',shuttle:{state:'riding',speed:3}};
+    const mix=mixer(ctx,{current:ear},{current:[]},()=>.2);
+    await settle();
+    assert.equal(mix.cue('player:fare',{cabin:true}),false);
+    mix.set(true,defaults,true);
+    assert.equal(mix.cue('missing'),false);
+    assert.equal(mix.cue('player:fare',{cabin:true}),true);
+    assert.equal(mix.cue('conductor:change',{cabin:true}),true);
+    const line=id=>starts.find(s=>s.node.buffer?.id===id);
+    assert.equal(line(0).node.targets[0].pan.value,0);
+    assert.ok(line(1).args[0]>=line(0).args[0]+1.25);
+    for(let t=.1;t<8;t+=.09){ctx.currentTime=t;browser.tick();}
+    assert.ok(!line(2) || line(2).args[0]>line(1).args[0]+1);
+    // In the street, a greeting answered by someone standing nearby.
+    mix.set(true,defaults,false);
+    assert.equal(mix.cue('greet',{at:{x:1,z:1}}),true);
+    mix.close();
   }finally{browser.restore();}
 });

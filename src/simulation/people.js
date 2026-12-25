@@ -1,11 +1,11 @@
 import { foot,knee } from './gait.js';
 import { surface } from '../world/anatomy.js';
 import { sky } from './sky.js';
-export const outfits=['T-shirt','Shirt & jeans','Kurta suruwal','Daura suruwal','Jacket','Saree','Hoodie','Gunyu cholo','Gurung dress','Trekking','Winter coat','College','Travel'];
+export const outfits=['T-shirt','Shirt & jeans','Kurta suruwal','Daura suruwal','Jacket','Saree','Hoodie','Gunyu cholo','Gurung dress','Cultural dress','Trekking','Winter coat','College','Travel'];
 // Street wear by gender. Traditional dress is common on older residents and at festivals.
 const menWear=['T-shirt','Shirt & jeans','Jacket','Hoodie','Daura suruwal','Trekking','College','Shirt & jeans','Gurung dress','Winter coat','T-shirt','Daura suruwal'];
 const womenWear=['Kurta suruwal','Saree','Gunyu cholo','T-shirt','Kurta suruwal','Jacket','Gurung dress','College','Saree','Shirt & jeans','Kurta suruwal','Hoodie'];
-const traditional=new Set(['Kurta suruwal','Daura suruwal','Saree','Gunyu cholo','Gurung dress']);
+const traditional=new Set(['Kurta suruwal','Daura suruwal','Saree','Gunyu cholo','Gurung dress','Cultural dress']);
 const skin=['#b9744f','#945535','#dd986a','#c98a5e','#814837','#a8693f'];
 const cloth=['#e8a527','#2c737a','#a23646','#527c9c','#806a96','#433838','#ecd9b1','#cb6437'];
 const jeans=['#30435a','#55373e','#584837','#354540'];
@@ -18,20 +18,22 @@ const cholos=['#a3162f','#7b1e3a','#b3123a','#6b1230','#8c1c24','#1f5a3a'];
 const gunyus=['#1f2742','#2a2226','#25432c','#4a241c'];
 const prints=['#e9c46a','#f2e6c8','#d8573c','#e9c46a'];
 const gold='#e6b54a',coat='#2b2b30',ties='#e2c06a';
-// The wardrobe's first fabric; with traditional dress it becomes the customary colour.
+// Cultural dress: black cholo, crimson ghanghar and cream pachheura with red borders.
+const cholo='#1b1618',crimson='#b0142c',bead='#c8102e';
+// The player's plain fabric; with traditional dress it becomes the customary colour.
 const standard='#196a79';
 
 export const isGirl=(seed,profile)=>profile?profile.type==='Girl':(seed>>>2)%2===1;
 
 // Colours and garment pieces shared by the full rig and the distant silhouette.
-export function attire(seed,role,profile,outfit){
+function attire(seed,role,profile,outfit){
   const girl=isGirl(seed,profile);
   const pool=girl?womenWear:menWear;
   outfit??=profile?.outfit??pool[(seed>>>4)%pool.length];
   const pick=(list,shift)=>list[(seed>>>shift)%list.length];
   const fabric=profile?.fabric;
   const plain=!fabric || fabric===standard;
-  const main=role==='player'?(!plain?fabric:outfit==='Daura suruwal'?'#eee5d2':outfit==='Gunyu cholo'?cholos[0]:standard):
+  const main=outfit==='Cultural dress'?crimson:role==='player'?(!plain?fabric:outfit==='Daura suruwal'?'#eee5d2':outfit==='Gunyu cholo'?cholos[0]:standard):
     role==='student'?'#b8d9ef':role==='vendor'?'#e9dbb7':
     outfit==='Saree'?pick(sarees,3):outfit==='Kurta suruwal'?pick(kurtas,3):outfit==='Daura suruwal'?pick(dauras,3):
     outfit==='Gunyu cholo'?pick(cholos,3):outfit==='Gurung dress'?pick(velvet,3):pick(cloth,3);
@@ -51,9 +53,12 @@ export function person(draw,seed,phase,stride,role='walker',options={},close=Boo
   const {girl,outfit,main,accent,tone,hair}=attire(seed,role,profile,options.outfit??profile?.outfit);
   const saree=outfit==='Saree',gunyu=outfit==='Gunyu cholo',kurta=outfit==='Kurta suruwal',daura=outfit==='Daura suruwal';
   const gurung=outfit==='Gurung dress',ghalek=gurung && girl,bhangra=gurung && !girl;
-  const skirt=saree||gunyu||ghalek;
+  const cultural=outfit==='Cultural dress';
+  const skirt=saree||gunyu||ghalek||cultural;
   // Blouses under a saree contrast with the drape; cholo and ghalek blouses are velvet.
-  const shirt=saree?(role==='player'?accent:cloth[(seed>>>5)%8]):main;
+  // The cultural cholo is black unless the player picks another fabric for it.
+  const shirt=saree?(role==='player'?accent:cloth[(seed>>>5)%8]):
+    cultural?(role==='player' && profile?.fabric && profile.fabric!==standard?profile.fabric:cholo):main;
   const wrap=saree?main:gunyu?gunyus[(seed>>>6)%4]:ghalek?'#2c3b32':main;
   const pants=daura?main:kurta?['#f2e6c8','#efe0d0','#d9d2c3'][(seed>>>6)%3]:skirt?wrap:bhangra?'#efe9da':
     outfit==='Shirt & jeans'?'#305180':jeans[(seed>>>6)%4];
@@ -77,7 +82,7 @@ export function person(draw,seed,phase,stride,role='walker',options={},close=Boo
   };
   const yaw=.215*Math.sin(breath*.67)*(1-.75*stride)-twist*.75;
   const styles=girl?['Ponytail','Braid','Long','Bun','Bob','Braid']:['Short','Side part','Short','Side part'];
-  const style=profile?.hairstyle??(saree||gunyu?['Bun','Braid'][seed%2]:styles[(seed>>>1)%styles.length]);
+  const style=profile?.hairstyle??(cultural?'Bun':saree||gunyu?['Bun','Braid'][seed%2]:styles[(seed>>>1)%styles.length]);
   const head=(x,y,z,w,h,d,color,roll=0,shape='round',pitch=0)=>{
     const dx=x*Math.cos(yaw)+z*Math.sin(yaw),dz=z*Math.cos(yaw)-x*Math.sin(yaw);
     box(shape,dx,1.602+y,.026+dz-y*lean,w,h,d,color,pitch-lean+.022*breathIn,roll,yaw);
@@ -110,7 +115,7 @@ export function person(draw,seed,phase,stride,role='walker',options={},close=Boo
   }
   if(profile?.accessory==='Glasses') head(0,.009,.112,.018,.005,.005,hair);
   // Tika on the forehead for married women in traditional dress.
-  if((married||outfit==='Gunyu cholo') && close) head(0,.048,.1,.016,.022,.006,'#c4122f');
+  if((married||outfit==='Gunyu cholo') && close) head(0,cultural?.03:.048,.1,cultural?.012:.016,cultural?.016:.022,.006,'#c4122f');
   const capped=Boolean(headwear) && headwear!=='None';
   if(close && !capped && (style==='Side part'||style==='Short')){
     for(let i=0;i<5;i++){
@@ -121,12 +126,32 @@ export function person(draw,seed,phase,stride,role='walker',options={},close=Boo
   }
   if(['Ponytail','Bun','Bob','Long','Braid'].includes(style)){
     head(0,-.008,-.075,.178,.18,.104,hair);
-    if(style==='Bun') head(0,.027,-.139,.113,.113,.108,hair);
+    if(style==='Bun') head(0,cultural?-.012:.027,-.139,.113,.113,.108,hair);
     if(style==='Ponytail'){
       head(0,.037,-.132,.076,.104,.085,hair);
       head(.032*Math.sin(phase)*stride,-.074,-.152,.078,.224,.078,hair,.24*stride*Math.sin(phase));
     }
     if(style==='Long') head(0,-.19,-.088,.19,.36,.07,hair,0,'pack',.05);
+  }
+  if(cultural){
+    // A big red flower tucked above the right ear, beside the low bun.
+    for(let i=0;i<5;i++){
+      const a=i*Math.PI*.4;
+      head(-.104,.048+.027*Math.cos(a),-.036+.027*Math.sin(a),.03,.046,.046,i%2?'#d1132f':'#e01b3c');
+    }
+    head(-.12,.048,-.036,.016,.022,.022,'#f2c14e');
+    if(close){
+      // Gold sirbandi down the parting and along the hairline, with a pendant at the centre.
+      head(0,.114,.083,.009,.05,.006,gold,0,'box',-.84);
+      head(0,.082,.104,.009,.034,.006,gold,0,'box',-.15);
+      head(0,.06,.106,.02,.02,.008,gold,Math.PI/4,'box');
+      for(const side of [-1,1]){
+        head(side*.027,.065,.104,.046,.006,.006,gold,-side*.16,'box');
+        head(side*.064,.054,.088,.042,.006,.006,gold,-side*.55,'box');
+      }
+      // A warm smile lifts the corners of the mouth.
+      for(const side of [-1,1]) head(side*.024,-.055,.092,.013,.005,.008,'#9c4a48',side*.55);
+    }
   }
   // A single chulthi braid down the back, finished with a red tasselled dhago.
   if(style==='Braid'){
@@ -151,23 +176,31 @@ export function person(draw,seed,phase,stride,role='walker',options={},close=Boo
   if(outfit==='Travel') box('box',0,1.161,.135,.043,.66,.023,'#553936',0,.61);
   if(outfit==='Trekking') for(const side of [-1,1]) box('box',side*.118,1.17,.117,.135,.14,.055,'#647644');
   // Lay a strip of trim or cord through [x,y] points on a surface that gives [x,z].
-  const lay=(emit,at,points,w,color,raise=0,d=.01)=>{
+  // With follow, a wide strip also turns to match the curve of the body beneath it.
+  const lay=(emit,at,points,w,color,raise=0,d=.01,shape='box',follow=false)=>{
     for(let i=1;i<points.length;i++){
       const [ax,ay]=points[i-1],[bx,by]=points[i],[px,pz]=at(ax,ay),[qx,qz]=at(bx,by);
-      segment(emit,'box',px,ay,pz+raise,qx,by,qz+raise,w,d,color,.006);
+      if(!follow){
+        segment(emit,shape,px,ay,pz+raise,qx,by,qz+raise,w,d,color,.006);
+        continue;
+      }
+      const mx=(ax+bx)/2,my=(ay+by)/2,slope=(at(mx+.01,my)[1]-at(mx-.01,my)[1])/.02;
+      const len=Math.hypot(qx-px,by-ay,qz-pz);
+      emit(shape,(px+qx)/2,my,(pz+qz)/2+raise,w,len+.03,d,color,Math.atan2(pz-qz,ay-by),Math.asin((qx-px)/len),-.6*Math.atan(slope));
     }
   };
   const chest=(x,y)=>[x,(.246+.004*breathIn)*surface(girl?'figure':'torso',(y-1.158)/.57,x/.419)+.006];
+  const spine=(x,y)=>[x,(.246+.004*breathIn)*surface(girl?'figure':'torso',(y-1.158)/.57,x/.419,-1)-.006];
   // Long skirts and tunics swing open with the stride so the legs never pierce them.
   // Returns the front of the cloth so pleats and prints can follow it.
-  const tunic=(hem,top,color,trim)=>{
+  const tunic=(hem,top,color,trim,shape='drape',width=.496)=>{
     const depth=.51+(hem<.4?.57:.2)*stride*Math.abs(Math.cos(phase));
     const x0=sway*.64,z0=stride*.044,y0=(hem+top+lift)/2,h=top+lift-hem;
-    draw('drape',x0,y0,z0,.496,h,depth,color);
+    draw(shape,x0,y0,z0,width,h,depth,color);
     if(trim) draw('drape',x0,hem+.038,z0,.51,.022,depth*1.03,trim);
     return (x,y)=>{
       const v=(y-y0)/h;
-      return [x0+x,z0+depth*surface('drape',v,x/.496)*(1+.034*Math.max(0,.72-v))+.005];
+      return [x0+x,z0+depth*surface(shape,v,x/width)*(1+.036*Math.max(0,.62-v))+.005];
     };
   };
   if(daura){
@@ -194,6 +227,44 @@ export function person(draw,seed,phase,stride,role='walker',options={},close=Boo
     box('torso',0,1.165,-.004,.436,.53,.262,main);
     for(const side of [-1,1]) box('box',side*.06,1.2,.136,.11,.52,.02,'#f4efe4',0,side*.42);
     box('round',.13,1.4,.03,.09,.07,.12,'#f4efe4');
+  }else if(cultural){
+    // Woven ghanghar to the ankle; white keeps the texture's own colours.
+    const front=seated?null:tunic(.1,1.02,'#ffffff',null,'ghanghar',.6);
+    if(seated) box('pack',0,.857,.188,.409,.231,.64,crimson);
+    box('round',0,1.005,-.004,.352,.07,.236,'#2a1a1d');
+    // Patuka end hanging at the front with green and red tassels at the hip.
+    if(front){
+      lay(draw,front,[[.07,.99],[.074,.74],[.078,.47]],.072,'#ffffff',.006,.008,'patuka');
+      lay(draw,front,[[.135,.99],[.14,.76]],.01,'#2a1a1d',.012,.008);
+      [['#2f8a4f',.93,.034],['#c4122f',.862,.03],['#1f6a3c',.795,.026]].forEach(([colour,y,r])=>{
+        const [px,pz]=front(.14,y);
+        draw('wheel',px,y,pz+.018,r,.062,r,colour);
+      });
+    }
+    // Pachheura over the left shoulder, across the chest to the right hip, then down the side.
+    lay(box,chest,[[.1,1.42],[.06,1.355],[.012,1.27],[-.05,1.17],[-.13,1.04]],.135,'#ffffff',.014,.008,'pachheura',true);
+    if(front) lay(draw,front,[[-.13,1.03],[-.138,.8],[-.142,.55]],.14,'#ffffff',.012,.012,'pachheura',true);
+    else box('pachheura',-.14,.9,.24,.14,.28,.012,'#ffffff',-1.2);
+    box('pachheura',.112,1.398,-.004,.1,.016,.16,'#ffffff',0,-.34);
+    lay(box,spine,[[.12,1.41],[.1,.96]],.14,'#ffffff',-.008,.012,'pachheura',true);
+    // Red bead mala with a gold heart pendant, over a short collar of beads at the neck.
+    // Beads that cross the shawl sit on top of it.
+    const over=(x,y)=>chest(x,y)[1]+(Math.abs(-.86*(x-.1)+.511*(y-1.42))<.08?.03:.01);
+    box('pote',0,1.42,.012,.2,.13,.21,bead);
+    const strand=(count,from,depth,size)=>{
+      const at=i=>{
+        const a=Math.PI*i/count,x=from*Math.cos(a);
+        return [x,1.41-depth*Math.sin(a)**.8];
+      };
+      for(let i=0;i<=count;i++){
+        const [x,y]=at(i),[nx,ny]=at(Math.min(count,i+1)),[lx,ly]=at(Math.max(0,i-1));
+        box('box',x,y,over(x,y),size,size*1.05,size*.8,i%2?bead:'#9c0b24',0,Math.atan2(ny-ly,nx-lx));
+      }
+    };
+    strand(10,.068,.045,.017);
+    strand(18,.085,.142,.018);
+    for(const side of [-1,1]) box('box',side*.011,1.27,over(side*.011,1.27)+.005,.024,.03,.01,gold,0,side*.7);
+    box('box',0,1.257,over(0,1.257)+.006,.026,.026,.01,gold,0,Math.PI/4);
   }else if(skirt){
     const front=seated?null:tunic(.15,1.02,wrap,saree||gunyu?gold:null);
     if(seated) box('pack',0,.857,.188,.409,.231,.64,wrap);
@@ -256,7 +327,7 @@ export function person(draw,seed,phase,stride,role='walker',options={},close=Boo
     for(const side of [-1,1]) box('box',.056*side,1.368,.104,.062,.077,.029,accent,0,side*.57);
   }
   // Green pote with a gold tilhari pendant, always worn with the gunyu cholo.
-  if(profile?profile.accessory==='Pote'||(gunyu && girl):married||gunyu){
+  if(!cultural && (profile?profile.accessory==='Pote'||(gunyu && girl):married||gunyu)){
     box('pote',0,1.415,.012,.2,.15,.205,seed%4?'#1f8a3c':'#c4122f');
     if(girl){
       box('box',0,1.33,chest(0,1.33)[1]+.012,.018,.016,.018,gold);
@@ -304,7 +375,7 @@ export function person(draw,seed,phase,stride,role='walker',options={},close=Boo
     if(!(skirt && seated)) segment(draw,'calf',kx,ky,kz,ax,ay+.019,az,.124*narrow,.139*narrow,bhangra?tone:pants,.052);
     if(skirt && seated){
       segment(draw,'calf',kx,ky,kz,ax,ay+.085,az,.25,.267,wrap,.093);
-      draw('round',ax,ay+.109,az,.242,.052,.253,saree?gold:wrap);
+      draw('round',ax,ay+.109,az,.242,.052,.253,saree?gold:cultural?'#f0e6d2':wrap);
     }
     const toe=side*(.09+.089*rest);
     if(profile?.footwear==='Boots') draw('round',ax,ay+.05,az,.125,.18,.147,shoes);
@@ -332,31 +403,51 @@ export function person(draw,seed,phase,stride,role='walker',options={},close=Boo
       role==='vendor' || seated?-.37+Math.sin(breath)*.08:
       porter?-.62+.04*Math.sin(breath):
       side*swing*(.41+.32*run)+.112+side*.082*rest+.025*breathIn;
-    const ey=1.348-.302*Math.cos(arm),ez=-.302*Math.sin(arm);
+    let ex=side*.234,ey=1.348-.302*Math.cos(arm),ez=-.302*Math.sin(arm);
     const fore=arm-.296-stride*.17-run*.92+(seated?-.62:0)+(porter?-1.1:0);
-    const wx=side*(.244-.041*run-(porter?.07:0)),wy=ey-.25*Math.cos(fore),wz=ez-.25*Math.sin(fore);
-    const long=['Hoodie','Winter coat','Trekking','Jacket','Shirt & jeans','Daura suruwal','Kurta suruwal','Gunyu cholo','Gurung dress'].includes(outfit);
+    let wx=side*(.244-.041*run-(porter?.07:0)),wy=ey-.25*Math.cos(fore),wz=ez-.25*Math.sin(fore);
+    // Standing still in cultural dress, the hands come together in front of the waist.
+    const hold=cultural && !seated && !brolly && !porter && !['vendor','talking'].includes(role)?rest*rest:0;
+    if(hold){
+      const mix=(a,b)=>a+(b-a)*hold;
+      [ex,ey,ez,wx,wy,wz]=[mix(ex,side*.218),mix(ey,1.09),mix(ez,.07),mix(wx,side*.045),mix(wy,1.03),mix(wz,.205)];
+    }
+    const reach=Math.hypot(wx-ex,wy-ey,wz-ez),bend=Math.atan2(ez-wz,ey-wy),turn=Math.asin((wx-ex)/reach);
+    const long=['Hoodie','Winter coat','Trekking','Jacket','Shirt & jeans','Daura suruwal','Kurta suruwal','Gunyu cholo','Gurung dress','Cultural dress'].includes(outfit);
     const sleeve=outfit==='Jacket'?accent:bhangra?'#efe9da':shirt;
     if(long){
-      segment(box,'arm',side*.185,1.359,0,side*.234,ey,ez,.126,.139,sleeve,.105);
+      segment(box,'arm',side*.185,1.359,0,ex,ey,ez,.126,.139,sleeve,.105);
     }else{
       const midY=(ey+1.359)/2,midZ=ez/2;
-      segment(box,'arm',side*.212,midY,midZ,side*.234,ey,ez,.098,.108,tone,.082);
+      segment(box,'arm',side*.212,midY,midZ,ex,ey,ez,.098,.108,tone,.082);
       segment(box,'sleeve',side*.185,1.359,0,side*.212,midY,midZ,.135,.149,sleeve,.098);
     }
     // The cholo sleeve is fitted and stops just below the elbow, edged with a border.
-    const cuff=gunyu && long;
-    segment(box,'arm',side*.234,ey,ez,wx,wy,wz,long && !cuff?.107:.086,long && !cuff?.111:.09,long && !cuff?sleeve:tone,.066);
+    // The cultural cholo runs to three-quarter length with a crimson and cream cuff.
+    const cuff=(gunyu||cultural) && long;
+    segment(box,'arm',ex,ey,ez,wx,wy,wz,long && !cuff?.107:.086,long && !cuff?.111:.09,long && !cuff?sleeve:tone,.066);
     if(cuff){
-      const at=k=>[side*.234+(wx-side*.234)*k,ey+(wy-ey)*k,ez+(wz-ez)*k];
-      const [bx,by,bz]=at(.34),[tx,ty,tz]=at(.4);
-      segment(box,'sleeve',side*.234,ey,ez,bx,by,bz,.104,.108,sleeve,.03);
-      segment(box,'box',bx,by,bz,tx,ty,tz,.094,.098,ties,0);
+      const at=k=>[ex+(wx-ex)*k,ey+(wy-ey)*k,ez+(wz-ez)*k];
+      const [bx,by,bz]=at(cultural?.5:.34),[tx,ty,tz]=at(cultural?.6:.4);
+      segment(box,'sleeve',ex,ey,ez,bx,by,bz,.104,.108,sleeve,.03);
+      if(cultural) segment(box,'sleeve',bx,by,bz,tx,ty,tz,.106,.11,crimson,.02);
+      else segment(box,'box',bx,by,bz,tx,ty,tz,.094,.098,ties,0);
     }
-    const py=wy-.059*Math.cos(fore),pz=wz-.059*Math.sin(fore);
-    // Glass churra bangles at the wrist with a saree or cholo.
+    let px=wx,py=wy-.059*Math.cos(fore),pz=wz-.059*Math.sin(fore),tip=fore-.08,roll=side*.04;
+    if(hold){
+      px=wx+.059*(wx-ex)/reach;
+      py=wy+.059*(wy-ey)/reach;
+      pz=wz+.059*(wz-ez)/reach;
+      tip=bend-.08*(1-hold);
+      roll=turn+side*.04;
+    }
+    // Glass churra bangles at the wrist with a saree or cholo; a stack of red ones with cultural dress.
     if(close && (saree||gunyu||ghalek)) box('round',wx,wy+.01*Math.cos(fore),wz,.075,.02,.075,side>0?'#c4122f':'#1f8a3c');
-    box('palm',wx,py,pz,.059,.155,.085,tone,fore-.08,side*.04);
+    if(cultural) for(const k of [0,.035]){
+      const at=k/reach;
+      box('round',wx-(wx-ex)*at,wy-(wy-ey)*at,wz-(wz-ez)*at,.078,.018,.078,k?'#9e0b22':bead,bend,turn);
+    }
+    box('palm',px,py,pz,.059,.155,.085,tone,tip,roll);
     if(brolly && side===1){
       const top=1.98+.06*open,colour=['#1b1c22','#1b1c22','#24345e','#7a1c2a','#2f5d3a','#c8a13a'][seed%6];
       segment(box,'box',wx,wy,wz,.1,top,.12,.018,.018,'#2a2526',.02);
@@ -364,12 +455,12 @@ export function person(draw,seed,phase,stride,role='walker',options={},close=Boo
       box('round',.1,top-.1*open,.12,.98*open,.08,.98*open,'#141414');
       box('round',.1,top+.15*open,.12,.03,.07,.03,'#8f8f8f');
     }
-    box('round',wx-side*.022,py+.026,pz+.024,.032,.069,.032,tone,fore-.41);
+    box('round',px-side*.022,py+.026,pz+.024,.032,.069,.032,tone,tip-.33);
   }
 }
 
 // Darken a hex colour for folds and shaded drapery.
-export function shade(color,amount=.82){
+function shade(color,amount=.82){
   const v=parseInt(color.slice(1,7),16);
   const channel=k=>Math.round(((v>>k)&255)*amount).toString(16).padStart(2,'0');
   return '#'+channel(16)+channel(8)+channel(0);
@@ -379,14 +470,16 @@ export function shade(color,amount=.82){
 export function distantPerson(draw,{seed,phase,stride,role,outfit:given}){
   const seated=role==='seated'||role==='tea',drop=seated?.29:0;
   const {girl,outfit,main,tone,hair}=attire(seed,role,undefined,given);
-  const long=['Saree','Gunyu cholo'].includes(outfit) || (outfit==='Gurung dress' && girl);
+  const long=['Saree','Gunyu cholo','Cultural dress'].includes(outfit) || (outfit==='Gurung dress' && girl);
   draw('round',0,1.58-drop,.03,.195,.255,.21,tone);
   draw('round',0,1.663-drop,0,.206,.155,.23,hair);
-  draw('torso',0,1.15-drop,0,.43,.61,.25,main);
+  const cultural=outfit==='Cultural dress',top=cultural?cholo:main;
+  draw('torso',0,1.15-drop,0,.43,.61,.25,top);
+  if(cultural) draw('box',-.01,1.2-drop,.13,.12,.5,.02,'#f2ede2',0,.62);
   if(long && !seated) draw('round',0,.55,0,.46,1.05,.4,main);
   for(const side of [-1,1]){
     const angle=side*Math.cos(phase)*stride*.43;
-    draw('round',side*.206,1.084-drop,-.25*Math.sin(angle),.12,.65,.13,main,angle);
+    draw('round',side*.206,1.084-drop,-.25*Math.sin(angle),.12,.65,.13,top,angle);
     if(seated) draw('round',side*.1,.54,.2,.17,.17,.55,jeans[(seed>>>6)%4]);
     if(!long || seated) draw('round',side*.1,seated?.28:.44,seated?.41:.42*Math.sin(angle),
       .16,seated?.54:.87,.17,traditional.has(outfit)?main:jeans[(seed>>>6)%4],-angle);
